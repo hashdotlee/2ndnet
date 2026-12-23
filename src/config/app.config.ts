@@ -1,5 +1,5 @@
 export const APP_CONFIG = {
-  name: 'Pass2nd',
+  name: '2ndnet',
   tagline: 'Chụp ảnh · Lên kệ · Chốt đơn',
   tax: {
     annualExemptThresholdVnd: 200_000_000,

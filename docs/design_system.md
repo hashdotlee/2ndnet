@@ -121,10 +121,14 @@ flowchart LR
     Reels -->|Vuốt dọc| Reels
 ```
 
-1. **Màn hình Camera (Locket-Style):**
-   - Header tối giản: Avatar/Dashboard góc trái + Badge số món đang xử lý trong Queue góc phải (bấm vào xem tiến trình).
+1. **Trang Chủ Mặc Định Kiểu TikTok (`/`) & Thanh BottomNav:**
+   - Mở app vào thẳng trang chính của người dùng (header hồ sơ gọn, lưới sản phẩm 2 cột kiểu Gallery với hiệu ứng preview ảnh, và thanh điều hướng cố định dưới cùng).
+   - Thanh **BottomNav** gồm 3 điểm chạm tinh gọn: `[Trang chủ]` — **`[+]` (Nút nổi bật chính giữa mở màn hình chụp `/capture`)** — `[Tài khoản / Thống kê]`.
+2. **Màn hình Camera (`/capture` - Locket-Style):**
+   - Chỉ mở khi người dùng bấm nút **`+`** trên thanh menu.
+   - Header tối giản: Nút đóng (`X`) quay về trang chính + Badge số món đang xử lý trong Queue góc phải.
    - Giữa màn hình: Khung ngắm Camera bo góc `--radius-lg` lớn, sạch hoàn toàn.
-   - Cụm nút dưới: `[Thư viện (chọn nhiều)]` — **`[Nút Chụp Tròn Lớn]`** — `[Đổi Camera / Gửi Queue]`.
+   - Cụm nút dưới: `[Thư viện (chọn nhiều)]` — **`[Nút Chụp Tròn Lớn]`** — `[Gửi Queue]`.
 2. **Màn hình Gallery Storefront (`/[username]`):**
    - Header gọn: Tên shop, thanh Search + Chip lọc danh mục ngang (cuộn mượt, không chiếm diện tích dọc).
    - Lưới ảnh `gap: 8px`, tỷ lệ thẻ `3:4`: Chỉ đính **Giá bán** và **Độ mới %** góc dưới ảnh với gradient mờ tinh tế. Hover/nhấn giữ tự chạy qua từng góc ảnh.

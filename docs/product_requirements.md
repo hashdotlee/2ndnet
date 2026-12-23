@@ -15,10 +15,11 @@
 
 ## 2. Chức Năng Cốt Lõi (Core Features)
 
-### A. Màn Hình Chụp Locket-Style & Xử Lý AI Bằng Hàng Đợi (Background Queue)
-- **Trải nghiệm mở app như Locket / Snapchat (Camera-first):**
-  - Mở PWA lên là vào thẳng khung ngắm Camera bo góc tinh tế (hoặc bấm 1 chạm chọn hàng loạt ảnh từ thư viện cho 1 sản phẩm).
-  - Bấm **"Gửi xử lý"** xong là giải phóng màn hình ngay lập tức — người dùng có thể chụp tiếp món thứ 2, thứ 3 liên tục mà **không cần đứng chờ AI chạy**.
+### A. Điều Hướng Kiểu TikTok, Màn Hình Chụp (`+`) & Hàng Đợi AI Queue
+- **Trang chủ mặc định kiểu TikTok (`/`):**
+  - Mở PWA lên là vào thẳng trang chính/gian hàng cá nhân của người dùng (lưới sản phẩm đang bán/đang xử lý, gọn đẹp) kèm thanh điều hướng dưới cùng có nút **`+`** ở chính giữa.
+  - Bấm vào nút **`+`** trên menu mới mở màn hình chụp kiểu Locket (`/capture`) hoặc chọn hàng loạt ảnh từ thư viện cho 1 sản phẩm.
+  - Bấm **"Gửi"** xong là giải phóng màn hình ngay lập tức — người dùng có thể chụp tiếp món thứ 2, thứ 3 liên tục hoặc quay về trang chính mà **không cần đứng chờ AI chạy**.
 - **Hàng đợi phân tích bất đồng bộ (Async AI Queue & Notification):**
   - Các bộ ảnh được đẩy vào hàng đợi xử lý ngầm (`Queued` -> `Analyzing` -> `Ready`).
   - Khi AI xử lý xong: Hiển thị **Thông báo đẩy (Web Push / In-app Toast Notification)** kèm nút **"Copy Link chia sẻ ngay"** hoặc bấm vào để xem/chỉnh sửa nhẹ nếu cần.
