@@ -1,0 +1,14 @@
+export const APP_CONFIG = {
+  name: 'Pass2nd',
+  tagline: 'Chụp ảnh · Lên kệ · Chốt đơn',
+  tax: {
+    annualExemptThresholdVnd: 200_000_000,
+    vatRate: 0.01,
+    pitRate: 0.005,
+    combinedRate: 0.015,
+  },
+  limits: {
+    freeDailyAiAnalyses: 10,
+    maxAttributesOnReelsOverlay: 4,
+  },
+} as const;
