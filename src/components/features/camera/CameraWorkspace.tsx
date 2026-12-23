@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { LogIn } from 'lucide-react';
+import { LogIn, X } from 'lucide-react';
 import { APP_CONFIG } from '@/config/app.config';
 import { ActionButton, InfoTrigger, StatusPill } from '@/components/ui';
 import { useQueueRealtime } from '@/hooks/useQueueRealtime';
@@ -27,7 +27,16 @@ export function CameraWorkspace({
       <QueueNotificationToast notification={latestReady} onDismiss={dismissReady} />
 
       <header className="flex items-center justify-between">
-        <span className="text-[var(--text-lg)] font-bold tracking-tight">{APP_CONFIG.name}</span>
+        <div className="flex items-center gap-2">
+          <Link
+            href="/"
+            aria-label="Quay lại trang chính"
+            className="flex h-[var(--touch-target)] w-[var(--touch-target)] items-center justify-center rounded-full bg-[var(--bg-elevated)] text-[var(--text-primary)]"
+          >
+            <X className="h-5 w-5" />
+          </Link>
+          <span className="text-[var(--text-lg)] font-bold tracking-tight">{APP_CONFIG.name}</span>
+        </div>
         <div className="flex items-center gap-1">
           {pendingCount > 0 ? (
             <StatusPill status="processing" />
