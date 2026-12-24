@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { ExternalLink, Loader2, TrendingUp } from 'lucide-react';
+import Link from 'next/link';
+import { ExternalLink, Loader2, Lock, TrendingUp } from 'lucide-react';
 import { BottomDrawer } from '@/components/ui';
 import { formatVnd } from '@/lib/links';
 import type { MarketPriceResult } from '@/services/price-research';
@@ -11,6 +12,7 @@ interface PriceTrendMiniChartProps {
   brand?: string;
   conditionPercent: number | null;
   currentPrice: number | null;
+  canUsePriceChart?: boolean;
   onApplySuggestedPrice: (price: number) => void;
 }
 
@@ -104,6 +106,7 @@ export function PriceTrendMiniChart({
   brand,
   conditionPercent,
   currentPrice,
+  canUsePriceChart = true,
   onApplySuggestedPrice,
 }: PriceTrendMiniChartProps) {
   const [data, setData] = useState<MarketPriceResult | null>(null);
@@ -111,7 +114,7 @@ export function PriceTrendMiniChart({
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   useEffect(() => {
-    if (title.trim().length < 3) return;
+    if (!canUsePriceChart || title.trim().length < 3) return;
     let cancelled = false;
 
     async function load() {
@@ -156,6 +159,18 @@ export function PriceTrendMiniChart({
         ? [...history.slice(0, -1), { label: 'Hiện tại', price: activePrice }]
         : history
       : [];
+
+  if (!canUsePriceChart) {
+    return (
+      <Link
+        href="/pricing"
+        aria-label="Nâng cấp gói để xem biểu đồ giá thị trường"
+        className="flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--accent-primary)] opacity-75"
+      >
+        <Lock className="h-4 w-4" />
+      </Link>
+    );
+  }
 
   if (loading) {
     return (

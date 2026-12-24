@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { getEffectiveUserPlan } from '@/services/plans';
 import { researchMarketPrice } from '@/services/price-research';
 
 const requestSchema = z.object({
@@ -19,6 +20,14 @@ export async function POST(request: Request) {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) {
       return NextResponse.json({ ok: false, message: 'Vui lòng đăng nhập.' }, { status: 401 });
+    }
+
+    const plan = await getEffectiveUserPlan(supabase, user.id);
+    if (!plan.priceChart) {
+      return NextResponse.json(
+        { ok: false, message: 'Biểu đồ giá thị trường dành cho gói Cá nhân trở lên.' },
+        { status: 403 }
+      );
     }
 
     const parsed = requestSchema.safeParse(await request.json());

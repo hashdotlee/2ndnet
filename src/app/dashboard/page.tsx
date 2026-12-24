@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation';
 import { AppViewport } from '@/components/ui';
 import { APP_CONFIG } from '@/config/app.config';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
-import { isAdminUser } from '@/services/plans';
+import { getEffectiveUserPlan, isAdminUser } from '@/services/plans';
 import {
   buildDailyRevenueSeries,
   calculateFinanceSummary,
@@ -18,7 +18,7 @@ export default async function DashboardPage() {
     redirect('/login');
   }
 
-  const [{ data: profile }, { data: products }] = await Promise.all([
+  const [{ data: profile }, { data: products }, effectivePlan] = await Promise.all([
     supabase
       .from('profiles')
       .select('username, display_name, zalo_phone, messenger_link, tax_threshold_vnd')
@@ -29,6 +29,7 @@ export default async function DashboardPage() {
       .select('id, title, category_slug, sale_status, listed_price, sold_price, sold_at')
       .eq('seller_id', user.id)
       .order('created_at', { ascending: false }),
+    getEffectiveUserPlan(supabase, user.id),
   ]);
 
   const rows = (products ?? []) as FinanceProductRow[];
@@ -51,6 +52,7 @@ export default async function DashboardPage() {
       <FinanceDashboard
         displayName={displayName}
         isAdmin={isAdminUser(user.email)}
+        planId={effectivePlan.id}
         username={prof?.username ?? ''}
         zaloPhone={prof?.zalo_phone ?? ''}
         messengerLink={prof?.messenger_link ?? ''}

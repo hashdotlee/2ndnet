@@ -2,7 +2,8 @@ import { AppViewport } from '@/components/ui';
 import { CameraWorkspace } from '@/components/features/camera/CameraWorkspace';
 import { isSupabaseConfigured } from '@/config/env';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
-import { isAdminUser } from '@/services/plans';
+import { getEffectiveUserPlan, isAdminUser } from '@/services/plans';
+import type { PlanId } from '@/config/plans.config';
 
 export default async function CapturePage() {
   const configured = isSupabaseConfigured();
@@ -10,13 +11,14 @@ export default async function CapturePage() {
   const user = supabase ? (await supabase.auth.getUser()).data.user : null;
 
   let username: string | null = null;
+  let planId: PlanId = 'free';
   if (supabase && user) {
-    const { data } = await supabase
-      .from('profiles')
-      .select('username')
-      .eq('id', user.id)
-      .single();
+    const [{ data }, effectivePlan] = await Promise.all([
+      supabase.from('profiles').select('username').eq('id', user.id).single(),
+      getEffectiveUserPlan(supabase, user.id),
+    ]);
     username = (data as { username?: string } | null)?.username ?? null;
+    planId = effectivePlan.id;
   }
 
   return (
@@ -24,6 +26,7 @@ export default async function CapturePage() {
       <CameraWorkspace
         userId={user?.id ?? null}
         isAdmin={isAdminUser(user?.email)}
+        planId={planId}
         username={username}
         supabaseConfigured={configured}
       />

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { checkMonthlyPostQuota } from '@/services/plans';
 import { UI_CONFIG } from '@/config/ui.config';
 import { productAttributeValueSchema } from '@/schemas/product.schema';
 import { recommendedShotSchema } from '@/schemas/category.schema';
@@ -30,6 +31,17 @@ export async function POST(request: Request) {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) {
       return NextResponse.json({ ok: false, message: 'Vui lòng đăng nhập trước.' }, { status: 401 });
+    }
+
+    const quota = await checkMonthlyPostQuota(supabase, user.id);
+    if (!quota.allowed) {
+      return NextResponse.json(
+        {
+          ok: false,
+          message: `Bạn đã đạt giới hạn ${quota.limit} bài/tháng của gói ${quota.plan.name}. Nâng cấp gói để đăng thêm!`,
+        },
+        { status: 403 }
+      );
     }
 
     const formData = await request.formData();

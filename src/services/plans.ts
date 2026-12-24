@@ -1,3 +1,4 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { ADMIN_EMAILS, PLANS, type PlanDefinition, type PlanId } from '@/config/plans.config';
 
 export function resolveEffectivePlan(
@@ -13,6 +14,54 @@ export function resolveEffectivePlan(
     return PLANS.free;
   }
   return PLANS[normalized];
+}
+
+export async function getEffectiveUserPlan(
+  supabase: SupabaseClient,
+  userId: string
+): Promise<PlanDefinition> {
+  const { data } = await supabase
+    .from('profiles')
+    .select('plan_id, plan_expires_at')
+    .eq('id', userId)
+    .single();
+
+  const row = data as { plan_id?: string | null; plan_expires_at?: string | null } | null;
+  const effective = resolveEffectivePlan(row?.plan_id, row?.plan_expires_at);
+
+  // Auto-downgrade expired paid plan in DB back to 'free'
+  if (row?.plan_id && row.plan_id !== 'free' && effective.id === 'free') {
+    await supabase
+      .from('profiles')
+      .update({ plan_id: 'free', plan_expires_at: null })
+      .eq('id', userId);
+  }
+
+  return effective;
+}
+
+export async function checkMonthlyPostQuota(
+  supabase: SupabaseClient,
+  userId: string
+): Promise<{ allowed: boolean; used: number; limit: number; plan: PlanDefinition }> {
+  const plan = await getEffectiveUserPlan(supabase, userId);
+  const startOfMonth = new Date();
+  startOfMonth.setDate(1);
+  startOfMonth.setHours(0, 0, 0, 0);
+
+  const { count } = await supabase
+    .from('products')
+    .select('id', { count: 'exact', head: true })
+    .eq('seller_id', userId)
+    .gte('created_at', startOfMonth.toISOString());
+
+  const used = count ?? 0;
+  return {
+    allowed: used < plan.monthlyPostLimit,
+    used,
+    limit: plan.monthlyPostLimit,
+    plan,
+  };
 }
 
 export function isAdminUser(email: string | null | undefined): boolean {
