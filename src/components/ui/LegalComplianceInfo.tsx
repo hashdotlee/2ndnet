@@ -25,7 +25,13 @@ export function LegalComplianceInfo() {
           className="text-[var(--accent-primary)] underline"
         >
           hashdotlee@gmail.com
-        </a>
+        </a> ·{' '}
+        <a
+          href="tel:+84928453008"
+          className="text-[var(--accent-primary)] underline"
+        >
+	0928453008
+        </a> 
       </p>
     </div>
   );
