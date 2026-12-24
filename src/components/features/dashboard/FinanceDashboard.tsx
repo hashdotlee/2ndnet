@@ -1,7 +1,7 @@
 'use client';
 
 import { Download } from 'lucide-react';
-import { ActionButton, BottomNav, InfoTrigger } from '@/components/ui';
+import { ActionButton, BottomNav, InfoTrigger, LegalComplianceInfo } from '@/components/ui';
 import { APP_CONFIG } from '@/config/app.config';
 import { formatVnd } from '@/lib/links';
 import {
@@ -72,6 +72,7 @@ export function FinanceDashboard({
                 Số liệu ước tính tham khảo hỗ trợ quản lý cá nhân, không phải tờ khai hay tư vấn
                 thuế chính thức.
               </p>
+              <LegalComplianceInfo />
             </div>
           }
         />
