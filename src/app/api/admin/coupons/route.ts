@@ -28,13 +28,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, message: 'Vui lòng đăng nhập.' }, { status: 401 });
     }
 
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('is_admin')
-      .eq('id', user.id)
-      .single();
-
-    if (!isAdminUser(user.email, (profile as { is_admin?: boolean } | null)?.is_admin)) {
+    if (!isAdminUser(user.email)) {
       return NextResponse.json({ ok: false, message: 'Không có quyền Admin.' }, { status: 403 });
     }
 

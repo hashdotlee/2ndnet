@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import { AppViewport } from '@/components/ui';
 import { APP_CONFIG } from '@/config/app.config';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { isAdminUser } from '@/services/plans';
 import {
   buildDailyRevenueSeries,
   calculateFinanceSummary,
@@ -49,6 +50,7 @@ export default async function DashboardPage() {
     <AppViewport>
       <FinanceDashboard
         displayName={displayName}
+        isAdmin={isAdminUser(user.email)}
         username={prof?.username ?? ''}
         zaloPhone={prof?.zalo_phone ?? ''}
         messengerLink={prof?.messenger_link ?? ''}

@@ -14,13 +14,7 @@ export default async function AdminPage() {
   const user = supabase ? (await supabase.auth.getUser()).data.user : null;
   if (!supabase || !user) redirect('/login');
 
-  const { data: me } = await supabase
-    .from('profiles')
-    .select('is_admin')
-    .eq('id', user.id)
-    .single();
-
-  if (!isAdminUser(user.email, (me as { is_admin?: boolean } | null)?.is_admin)) {
+  if (!isAdminUser(user.email)) {
     redirect('/');
   }
 

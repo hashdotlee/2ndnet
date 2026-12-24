@@ -15,6 +15,7 @@ import { AnalysisReviewPanel, type LocalDraft } from './AnalysisReviewPanel';
 
 interface CameraWorkspaceProps {
   userId: string | null;
+  isAdmin?: boolean;
   username: string | null;
   supabaseConfigured: boolean;
 }
@@ -57,7 +58,11 @@ const EMPTY_MANUAL_DRAFT: LocalDraft = {
   missing_shots: [],
 };
 
-export function CameraWorkspace({ userId, supabaseConfigured }: CameraWorkspaceProps) {
+export function CameraWorkspace({
+  userId,
+  isAdmin = false,
+  supabaseConfigured,
+}: CameraWorkspaceProps) {
   const router = useRouter();
   const splitRef = useRef<HTMLDivElement | null>(null);
   const [topPercent, setTopPercent] = useState(26);
@@ -220,7 +225,7 @@ export function CameraWorkspace({ userId, supabaseConfigured }: CameraWorkspaceP
                     : 'queued'
             }
           />
-          <SettingsMenuButton isAuthenticated={Boolean(userId)} />
+          <SettingsMenuButton isAuthenticated={Boolean(userId)} isAdmin={isAdmin} />
           <InfoTrigger
             title="Cơ chế tiết kiệm tài nguyên"
             content={
