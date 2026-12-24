@@ -14,7 +14,7 @@ const VARIANT_STYLES: Record<Variant, string> = {
   surface:
     'bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-subtle)] hover:bg-[var(--bg-surface)] font-medium',
   ghost:
-    'bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] font-medium',
+    'bg-transparent text-white hover:bg-white/10 font-medium',
 };
 
 export function ActionButton({

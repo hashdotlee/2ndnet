@@ -171,7 +171,7 @@ export function PriceTrendMiniChart({
         type="button"
         onClick={() => setDrawerOpen(true)}
         aria-label="Xem xu hướng giá"
-        className="flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-muted)]"
+        className="flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-white"
       >
         <TrendingUp className="h-4 w-4" />
       </button>
