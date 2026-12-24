@@ -68,6 +68,7 @@ export async function analyzeProductImages(
     ],
     config: {
       responseMimeType: 'application/json',
+      maxOutputTokens: APP_CONFIG.ai.maxAnalyzeOutputTokens,
     },
   });
 

@@ -57,6 +57,9 @@ export async function generateInventoryReply(
         ],
       },
     ],
+    config: {
+      maxOutputTokens: APP_CONFIG.ai.maxReplyOutputTokens,
+    },
   });
 
   return (
