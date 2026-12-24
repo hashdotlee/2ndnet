@@ -63,8 +63,8 @@ export function LocketCamera({ onEnqueued, disabled = false }: LocketCameraProps
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="relative aspect-square w-full overflow-hidden rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+    <div className="flex h-full flex-col justify-between gap-2 overflow-hidden">
+      <div className="relative min-h-0 flex-1 w-full overflow-hidden rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
         <video
           ref={videoRef}
           playsInline
@@ -116,7 +116,7 @@ export function LocketCamera({ onEnqueued, disabled = false }: LocketCameraProps
         </p>
       )}
 
-      <div className="flex items-center justify-between gap-3 pt-1">
+      <div className="flex shrink-0 items-center justify-between gap-3 pt-0.5 pb-1">
         <input
           ref={fileInputRef}
           type="file"
