@@ -4,8 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Camera, Check, Copy, Download, Trash2 } from 'lucide-react';
 import { ActionButton, BottomDrawer, InfoTrigger } from '@/components/ui';
 import { compressImageToWebP } from '@/lib/image-compressor';
-import { buildSharePayload } from '@/lib/links';
-import { downloadAutoCardImage } from '@/lib/auto-card';
+import { buildProductShareUrl, buildSharePayload } from '@/lib/links';
+import { downloadAllWatermarkedImages } from '@/lib/auto-card';
+import { useIncludeLinkSetting } from '@/hooks/useIncludeLinkSetting';
 import type { AttributeDefinition, RecommendedShot } from '@/schemas/category.schema';
 import type { ProductImage } from '@/schemas/product.schema';
 import { DynamicAttributeFields } from './DynamicAttributeFields';
@@ -49,6 +50,7 @@ export function DynamicProductEditor({
   const [deleting, setDeleting] = useState(false);
   const [copied, setCopied] = useState(false);
   const [appending, setAppending] = useState(false);
+  const { includeLinkOnCopy } = useIncludeLinkSetting();
 
   useEffect(() => {
     setConfirmDelete(false);
@@ -143,9 +145,29 @@ export function DynamicProductEditor({
     }
   }
 
-  async function handleCopyShare() {
+  async function handleCopyShare(downloadImages = true) {
     if (!product) return;
-    await navigator.clipboard.writeText(buildSharePayload(product, window.location.origin, username));
+    const attributeLabels: Record<string, string> = {};
+    definitions.forEach((d) => {
+      attributeLabels[d.key] = d.label;
+    });
+
+    const payload = buildSharePayload(product, window.location.origin, username, {
+      includeLink: includeLinkOnCopy,
+      attributeLabels,
+    });
+    await navigator.clipboard.writeText(payload);
+
+    if (downloadImages && product.images.length > 0) {
+      const shareUrl = buildProductShareUrl(window.location.origin, username, product.id);
+      await downloadAllWatermarkedImages(product.images, {
+        title: product.title ?? 'Sản phẩm 2nd',
+        conditionPercent: product.condition_percent,
+        listedPrice: product.listed_price,
+        watermarkLink: shareUrl,
+      });
+    }
+
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1800);
   }
@@ -158,23 +180,16 @@ export function DynamicProductEditor({
             <ActionButton
               variant="surface"
               className="w-full min-w-0"
-              onClick={() => void handleCopyShare()}
+              onClick={() => void handleCopyShare(true)}
             >
               {copied ? <Check className="h-4 w-4 text-[var(--accent-primary)]" /> : <Copy className="h-4 w-4" />}
-              {copied ? 'Đã copy' : 'Copy bài + Link'}
+              {copied ? 'Đã copy & tải ảnh' : `Copy bài + ${product.images.length} ảnh`}
             </ActionButton>
-            {product.images[0] && (
+            {product.images.length > 0 && (
               <ActionButton
                 variant="surface"
-                onClick={() =>
-                  void downloadAutoCardImage({
-                    imageUrl: product.images[0]!.url,
-                    title: product.title ?? 'Sản phẩm 2nd',
-                    conditionPercent: product.condition_percent,
-                    listedPrice: product.listed_price,
-                  })
-                }
-                aria-label="Tải ảnh Auto-Card có tag giá"
+                onClick={() => void handleCopyShare(false)}
+                aria-label="Chỉ copy nội dung bài viết"
               >
                 <Download className="h-4 w-4" />
               </ActionButton>

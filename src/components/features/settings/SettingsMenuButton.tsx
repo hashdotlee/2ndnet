@@ -3,9 +3,10 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Crown, Globe, LogOut, Settings, ShieldCheck } from 'lucide-react';
+import { Crown, Globe, Link2, LogOut, Settings, ShieldCheck } from 'lucide-react';
 import { ActionButton, BottomDrawer } from '@/components/ui';
 import { useWebSearchSetting } from '@/hooks/useWebSearchSetting';
+import { useIncludeLinkSetting } from '@/hooks/useIncludeLinkSetting';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { ShopSettingsCard } from '@/components/features/dashboard/ShopSettingsCard';
 
@@ -28,6 +29,7 @@ export function SettingsMenuButton({
   const [open, setOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const { webSearchEnabled, toggleWebSearch } = useWebSearchSetting();
+  const { includeLinkOnCopy, toggleIncludeLink } = useIncludeLinkSetting();
 
   async function handleSignOut() {
     setSigningOut(true);
@@ -77,6 +79,33 @@ export function SettingsMenuButton({
               <span
                 className={`inline-block h-5 w-5 rounded-full bg-white transition-transform ${
                   webSearchEnabled ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3">
+            <div className="min-w-0">
+              <p className="flex items-center gap-1.5 text-[14px] font-semibold text-white">
+                <Link2 className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
+                Kèm link khi copy bài viết
+              </p>
+              <p className="text-[12px] text-[var(--text-secondary)]">
+                Tắt để chỉ gắn link làm watermark trên ảnh (tránh bóp tương tác)
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={includeLinkOnCopy}
+              onClick={() => toggleIncludeLink()}
+              className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
+                includeLinkOnCopy ? 'bg-[var(--accent-primary)]' : 'bg-white/20'
+              }`}
+            >
+              <span
+                className={`inline-block h-5 w-5 rounded-full bg-white transition-transform ${
+                  includeLinkOnCopy ? 'translate-x-6' : 'translate-x-1'
                 }`}
               />
             </button>
