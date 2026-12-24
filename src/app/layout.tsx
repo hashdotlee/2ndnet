@@ -12,6 +12,7 @@ const plusJakarta = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(APP_CONFIG.url),
   title: APP_CONFIG.name,
   description: APP_CONFIG.tagline,
 };
