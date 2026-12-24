@@ -1,7 +1,13 @@
 'use client';
 
 import { Download } from 'lucide-react';
-import { ActionButton, BottomNav, InfoTrigger, LegalComplianceInfo } from '@/components/ui';
+import {
+  ActionButton,
+  BottomNav,
+  InfoTrigger,
+  LegalComplianceInfo,
+  PullToRefresh,
+} from '@/components/ui';
 import { APP_CONFIG } from '@/config/app.config';
 import { PLANS, type PlanId } from '@/config/plans.config';
 import { formatVnd } from '@/lib/links';
@@ -52,6 +58,7 @@ export function FinanceDashboard({
   }
 
   return (
+    <PullToRefresh>
     <div className="flex min-h-[100dvh] flex-col pb-20">
       <header className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3">
         <h1 className="truncate text-[var(--text-lg)] font-bold tracking-tight">
@@ -161,5 +168,6 @@ export function FinanceDashboard({
 
       <BottomNav isAuthenticated />
     </div>
+    </PullToRefresh>
   );
 }

@@ -2,7 +2,13 @@
 
 import { useMemo, useState } from 'react';
 import { Search } from 'lucide-react';
-import { InfoTrigger, LegalComplianceInfo, SlideshowEngine, StatusPill } from '@/components/ui';
+import {
+  InfoTrigger,
+  LegalComplianceInfo,
+  PullToRefresh,
+  SlideshowEngine,
+  StatusPill,
+} from '@/components/ui';
 import { formatVnd } from '@/lib/links';
 import type { AttributeDefinition } from '@/schemas/category.schema';
 import {
@@ -55,6 +61,7 @@ export function StorefrontGallery({
   }, [products, query, selectedCategory, onlyAvailable]);
 
   return (
+    <PullToRefresh>
     <div className="mx-auto min-h-[100dvh] w-full max-w-[1080px] bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       <header className="sticky top-0 z-20 space-y-2 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/92 px-3 py-3 backdrop-blur-md">
         <div className="flex items-center justify-between gap-2">
@@ -186,5 +193,6 @@ export function StorefrontGallery({
         />
       )}
     </div>
+    </PullToRefresh>
   );
 }
