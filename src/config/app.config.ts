@@ -1,5 +1,7 @@
 export const APP_CONFIG = {
   name: '2handnet',
+  domain: '2handnet.shop',
+  url: 'https://2handnet.shop',
   tagline: 'Chụp ảnh · Lên kệ · Chốt đơn',
   ai: {
     model: 'gemini-3.5-flash-lite',

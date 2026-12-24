@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Camera, Check, Copy, Download, Trash2 } from 'lucide-react';
 import { ActionButton, BottomDrawer, InfoTrigger } from '@/components/ui';
+import { APP_CONFIG } from '@/config/app.config';
 import { compressImageToWebP } from '@/lib/image-compressor';
-import { buildProductShareUrl, buildSharePayload } from '@/lib/links';
+import { buildSharePayload } from '@/lib/links';
 import { downloadAllWatermarkedImages } from '@/lib/auto-card';
 import { useIncludeLinkSetting } from '@/hooks/useIncludeLinkSetting';
 import type { AttributeDefinition, RecommendedShot } from '@/schemas/category.schema';
@@ -159,12 +160,14 @@ export function DynamicProductEditor({
     await navigator.clipboard.writeText(payload);
 
     if (downloadImages && product.images.length > 0) {
-      const shareUrl = buildProductShareUrl(window.location.origin, username, product.id);
+      const watermarkUrl = username
+        ? `${APP_CONFIG.domain}/${username}`
+        : APP_CONFIG.domain;
       await downloadAllWatermarkedImages(product.images, {
         title: product.title ?? 'Sản phẩm 2nd',
         conditionPercent: product.condition_percent,
         listedPrice: product.listed_price,
-        watermarkLink: shareUrl,
+        watermarkLink: watermarkUrl,
       });
     }
 

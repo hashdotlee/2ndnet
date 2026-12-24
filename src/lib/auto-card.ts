@@ -50,7 +50,7 @@ export async function downloadAutoCardImage({
 
   const cleanLink = watermarkLink
     ? watermarkLink.replace(/^https?:\/\//, '')
-    : '2handnet';
+    : '2handnet.shop';
 
   ctx.fillStyle = '#F5F5F7';
   ctx.font = `700 ${titleSize}px sans-serif`;
