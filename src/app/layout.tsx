@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 import { Plus_Jakarta_Sans } from 'next/font/google';
 import { APP_CONFIG } from '@/config/app.config';
+import { PwaRegistrar } from '@/components/ui/PwaRegistrar';
 import './globals.css';
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -25,7 +26,10 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="vi" className={plusJakarta.variable}>
-      <body>{children}</body>
+      <body>
+        <PwaRegistrar />
+        {children}
+      </body>
     </html>
   );
 }
