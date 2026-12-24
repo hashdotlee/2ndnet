@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { GripHorizontal, LogIn, X } from 'lucide-react';
+import { LogIn, X } from 'lucide-react';
 import { APP_CONFIG } from '@/config/app.config';
 import { ActionButton, InfoTrigger, StatusPill } from '@/components/ui';
 import { useQueueRealtime } from '@/hooks/useQueueRealtime';
@@ -47,7 +47,7 @@ export function CameraWorkspace({
   }
 
   return (
-    <div className="flex h-[calc(100dvh-2rem)] flex-col gap-2">
+    <div className="flex h-full flex-col gap-1.5 overflow-hidden">
       <QueueNotificationToast notification={latestReady} onDismiss={dismissReady} />
 
       <header className="flex shrink-0 items-center justify-between">
@@ -80,8 +80,8 @@ export function CameraWorkspace({
         </div>
       </header>
 
-      <div ref={splitRef} className="flex min-h-0 flex-1 flex-col">
-        <div style={{ height: `${topPercent}%` }} className="min-h-[96px] overflow-hidden">
+      <div ref={splitRef} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <div style={{ height: `${topPercent}%` }} className="min-h-[84px] overflow-hidden">
           <AnalysisReviewPanel
             productId={activeProductId}
             onPublished={() => {
@@ -91,7 +91,7 @@ export function CameraWorkspace({
             }}
             onDiscarded={() => {
               setActiveProductId(null);
-              setTopPercent(26);
+              setTopPercent(24);
             }}
           />
         </div>
@@ -100,14 +100,14 @@ export function CameraWorkspace({
           type="button"
           onPointerDown={startResize}
           onPointerMove={handleResizeMove}
-          onClick={() => setTopPercent((p) => (p > 55 ? 28 : 65))}
+          onClick={() => setTopPercent((p) => (p > 55 ? 24 : 62))}
           aria-label="Kéo hoặc chạm để đổi kích thước khung kết quả và camera"
-          className="my-1 flex h-6 w-full shrink-0 cursor-row-resize touch-none items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+          className="group flex h-3.5 w-full shrink-0 cursor-row-resize touch-none items-center justify-center"
         >
-          <GripHorizontal className="h-5 w-5" />
+          <span className="h-1 w-10 rounded-full bg-white/20 transition-colors group-hover:bg-white/45 group-active:bg-[var(--accent-primary)]" />
         </button>
 
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="min-h-0 flex-1 overflow-hidden">
           <LocketCamera onEnqueued={handleEnqueued} disabled={!userId} />
         </div>
       </div>

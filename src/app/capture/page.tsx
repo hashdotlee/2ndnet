@@ -19,7 +19,7 @@ export default async function CapturePage() {
   }
 
   return (
-    <AppViewport className="flex flex-col justify-between gap-4 p-4">
+    <AppViewport className="h-[100dvh] overflow-hidden p-3">
       <CameraWorkspace
         userId={user?.id ?? null}
         username={username}
