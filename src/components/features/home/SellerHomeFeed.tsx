@@ -14,6 +14,7 @@ import {
 import { useQueueRealtime } from '@/hooks/useQueueRealtime';
 import { QueueNotificationToast } from '@/components/features/camera/QueueNotificationToast';
 import { DynamicProductEditor } from '@/components/features/inventory/DynamicProductEditor';
+import { SettingsMenuButton } from '@/components/features/settings/SettingsMenuButton';
 
 export interface HomeProductCard {
   id: string;
@@ -84,6 +85,7 @@ export function SellerHomeFeed({
               {copiedShop ? <Check className="h-4 w-4 text-[var(--accent-primary)]" /> : <Share2 className="h-4 w-4" />}
             </button>
           )}
+          <SettingsMenuButton isAuthenticated={Boolean(userId)} username={username} />
           <InfoTrigger
             title="Gian hàng cá nhân"
             content={

@@ -1,12 +1,9 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { Download, LogOut } from 'lucide-react';
+import { Download } from 'lucide-react';
 import { ActionButton, BottomNav, InfoTrigger } from '@/components/ui';
 import { APP_CONFIG } from '@/config/app.config';
 import { formatVnd } from '@/lib/links';
-import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import {
   buildFinanceCsv,
   type DailyRevenuePoint,
@@ -15,7 +12,7 @@ import {
 } from '@/services/finance';
 import { DailyRevenueChart } from './DailyRevenueChart';
 import { SalesStrategyCard } from './SalesStrategyCard';
-import { ShopSettingsCard } from './ShopSettingsCard';
+import { SettingsMenuButton } from '@/components/features/settings/SettingsMenuButton';
 
 interface FinanceDashboardProps {
   displayName: string;
@@ -38,20 +35,6 @@ export function FinanceDashboard({
   nextDayForecastVnd,
   rows,
 }: FinanceDashboardProps) {
-  const router = useRouter();
-  const [signingOut, setSigningOut] = useState(false);
-
-  async function handleSignOut() {
-    setSigningOut(true);
-    try {
-      const supabase = createSupabaseBrowserClient();
-      await supabase.auth.signOut();
-      router.push('/login');
-      router.refresh();
-    } finally {
-      setSigningOut(false);
-    }
-  }
   function handleExportCsv() {
     const csv = buildFinanceCsv(rows);
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -69,7 +52,14 @@ export function FinanceDashboard({
         <h1 className="truncate text-[var(--text-lg)] font-bold tracking-tight">
           Thống kê · {displayName}
         </h1>
-        <InfoTrigger
+        <div className="flex items-center gap-1">
+          <SettingsMenuButton
+            isAuthenticated
+            username={username}
+            zaloPhone={zaloPhone}
+            messengerLink={messengerLink}
+          />
+          <InfoTrigger
           title="Lưu ý ước tính thuế"
           content={
             <div className="space-y-2 text-[var(--text-sm)] leading-relaxed">
@@ -85,6 +75,7 @@ export function FinanceDashboard({
             </div>
           }
         />
+        </div>
       </header>
 
       <section className="space-y-3 p-4">
@@ -154,26 +145,9 @@ export function FinanceDashboard({
           </div>
         </div>
 
-        <ShopSettingsCard
-          initialUsername={username}
-          initialZaloPhone={zaloPhone}
-          initialMessengerLink={messengerLink}
-        />
-
         <ActionButton variant="surface" fullWidth onClick={handleExportCsv}>
           <Download className="h-5 w-5" />
           Xuất báo cáo CSV
-        </ActionButton>
-
-        <ActionButton
-          variant="surface"
-          fullWidth
-          onClick={() => void handleSignOut()}
-          disabled={signingOut}
-          className="text-[var(--status-sold)]"
-        >
-          <LogOut className="h-5 w-5" />
-          {signingOut ? 'Đang đăng xuất...' : 'Đăng xuất'}
         </ActionButton>
       </section>
 
