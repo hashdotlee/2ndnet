@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { APP_CONFIG } from '@/config/app.config';
 import { ADMIN_EMAILS, PLANS, type PlanDefinition, type PlanId } from '@/config/plans.config';
 
 export function resolveEffectivePlan(
@@ -27,13 +28,25 @@ export async function getEffectiveUserPlan(
     .single();
 
   const row = data as { plan_id?: string | null; plan_expires_at?: string | null } | null;
+
+  // Auto-grant 30-day Pro trial on first login (only once, when plan_expires_at is null)
+  const trialDays = APP_CONFIG.launch.autoGrantProTrialDays;
+  if (trialDays > 0 && (!row?.plan_id || row.plan_id === 'free') && !row?.plan_expires_at) {
+    const endsAt = new Date(Date.now() + trialDays * 24 * 60 * 60 * 1000).toISOString();
+    await supabase
+      .from('profiles')
+      .update({ plan_id: 'pro', plan_expires_at: endsAt })
+      .eq('id', userId);
+    return PLANS.pro;
+  }
+
   const effective = resolveEffectivePlan(row?.plan_id, row?.plan_expires_at);
 
-  // Auto-downgrade expired paid plan in DB back to 'free'
+  // Auto-downgrade expired paid plan in DB back to 'free' (keep plan_expires_at so trial isn't re-granted)
   if (row?.plan_id && row.plan_id !== 'free' && effective.id === 'free') {
     await supabase
       .from('profiles')
-      .update({ plan_id: 'free', plan_expires_at: null })
+      .update({ plan_id: 'free' })
       .eq('id', userId);
   }
 

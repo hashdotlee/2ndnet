@@ -1,7 +1,9 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import Link from 'next/link';
 import { Search } from 'lucide-react';
+import { APP_CONFIG } from '@/config/app.config';
 import {
   InfoTrigger,
   LegalComplianceInfo,
@@ -70,6 +72,25 @@ export function StorefrontGallery({
       style={themeStyle}
       className="mx-auto min-h-[100dvh] w-full max-w-[1080px] bg-[var(--bg-canvas)] text-[var(--text-primary)]"
     >
+      <Link
+        href="/login"
+        className="flex h-8 w-full items-center overflow-hidden bg-[var(--accent-primary)] text-[12px] font-semibold text-white"
+      >
+        <div
+          className="flex w-max shrink-0 whitespace-nowrap"
+          style={{ animation: 'marqueeScroll 22s linear infinite' }}
+        >
+          <span className="px-6">
+            ✨ Mở gian hàng đồ 2nd miễn phí tại {APP_CONFIG.domain} · Đăng nhập nhận ngay 30 ngày
+            gói Pro miễn phí →
+          </span>
+          <span className="px-6">
+            ✨ Mở gian hàng đồ 2nd miễn phí tại {APP_CONFIG.domain} · Đăng nhập nhận ngay 30 ngày
+            gói Pro miễn phí →
+          </span>
+        </div>
+      </Link>
+
       {seller.banner_url && (
         <div className="relative h-28 w-full overflow-hidden">
           {/* eslint-disable-next-line @next/next/no-img-element */}

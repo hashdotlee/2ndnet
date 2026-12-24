@@ -21,4 +21,7 @@ export const APP_CONFIG = {
     freeDailyAiAnalyses: 10,
     maxAttributesOnReelsOverlay: 4,
   },
+  launch: {
+    autoGrantProTrialDays: 30,
+  },
 } as const;
