@@ -60,9 +60,27 @@ export function StorefrontGallery({
     });
   }, [products, query, selectedCategory, onlyAvailable]);
 
+  const themeStyle = seller.accent_color
+    ? ({ '--accent-primary': seller.accent_color } as React.CSSProperties)
+    : undefined;
+
   return (
     <PullToRefresh>
-    <div className="mx-auto min-h-[100dvh] w-full max-w-[1080px] bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+    <div
+      style={themeStyle}
+      className="mx-auto min-h-[100dvh] w-full max-w-[1080px] bg-[var(--bg-canvas)] text-[var(--text-primary)]"
+    >
+      {seller.banner_url && (
+        <div className="relative h-28 w-full overflow-hidden">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={seller.banner_url}
+            alt={`Ảnh bìa ${seller.display_name}`}
+            className="h-full w-full object-cover"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-[var(--bg-canvas)] via-[var(--bg-canvas)]/35 to-transparent" />
+        </div>
+      )}
       <header className="sticky top-0 z-20 space-y-2 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/92 px-3 py-3 backdrop-blur-md">
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">

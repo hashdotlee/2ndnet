@@ -22,7 +22,7 @@ async function loadStorefront(username: string) {
 
   const { data: seller } = await supabase
     .from('profiles')
-    .select('id, username, display_name, zalo_phone, messenger_link')
+    .select('id, username, display_name, zalo_phone, messenger_link, accent_color, banner_url')
     .eq('username', username)
     .single();
 
