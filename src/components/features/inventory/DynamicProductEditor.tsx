@@ -1,12 +1,13 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Camera, Check, Copy, Download, Trash2 } from 'lucide-react';
+import { Camera, Check, Copy, Download, Printer, Trash2 } from 'lucide-react';
 import { ActionButton, BottomDrawer, InfoTrigger } from '@/components/ui';
 import { APP_CONFIG } from '@/config/app.config';
 import { compressImageToWebP } from '@/lib/image-compressor';
 import { buildSharePayload } from '@/lib/links';
 import { downloadAllWatermarkedImages } from '@/lib/auto-card';
+import { openPrintablePriceTag } from '@/lib/print-tag';
 import { useIncludeLinkSetting } from '@/hooks/useIncludeLinkSetting';
 import type { AttributeDefinition, RecommendedShot } from '@/schemas/category.schema';
 import type { ProductImage } from '@/schemas/product.schema';
@@ -75,7 +76,25 @@ export function DynamicProductEditor({
       }
     }
     void load();
-    return () => {
+    function handlePrintTag() {
+    if (!product) return;
+    const attributeLabels: Record<string, string> = {};
+    definitions.forEach((d) => {
+      attributeLabels[d.key] = d.label;
+    });
+    openPrintablePriceTag({
+      id: product.id,
+      title: product.title,
+      listed_price: product.listed_price,
+      condition_percent: product.condition_percent,
+      condition_notes: product.condition_notes,
+      attributes: product.attributes,
+      attributeLabels,
+      shopName: shopName ?? (username ? `@${username}` : APP_CONFIG.name),
+    });
+  }
+
+  return () => {
       cancelled = true;
     };
   }, [productId]);
@@ -178,18 +197,43 @@ export function DynamicProductEditor({
     window.setTimeout(() => setCopied(false), 1800);
   }
 
+  function handlePrintTag() {
+    if (!product) return;
+    const attributeLabels: Record<string, string> = {};
+    definitions.forEach((d) => {
+      attributeLabels[d.key] = d.label;
+    });
+    openPrintablePriceTag({
+      id: product.id,
+      title: product.title,
+      listed_price: product.listed_price,
+      condition_percent: product.condition_percent,
+      condition_notes: product.condition_notes,
+      attributes: product.attributes,
+      attributeLabels,
+      shopName: shopName ?? (username ? `@${username}` : APP_CONFIG.name),
+    });
+  }
+
   return (
     <BottomDrawer open={Boolean(productId)} onClose={onClose} title={product?.title ?? 'Đang tải...'}>
       {product && (
         <div className="max-h-[72dvh] space-y-4 overflow-y-auto pr-1">
-          <div className="grid grid-cols-[1fr_auto] items-center gap-2">
+          <div className="grid grid-cols-[1fr_auto_auto] items-center gap-2">
             <ActionButton
               variant="surface"
               className="w-full min-w-0"
               onClick={() => void handleCopyShare(true)}
             >
               {copied ? <Check className="h-4 w-4 text-[var(--accent-primary)]" /> : <Copy className="h-4 w-4" />}
-              {copied ? 'Đã copy & tải ảnh' : `Copy bài + ${product.images.length} ảnh`}
+              {copied ? 'Đã copy & tải ảnh' : `Copy + ${product.images.length} ảnh`}
+            </ActionButton>
+            <ActionButton
+              variant="surface"
+              onClick={handlePrintTag}
+              aria-label="In phiếu tem giá kèm mã QR"
+            >
+              <Printer className="h-4 w-4" />
             </ActionButton>
             {product.images.length > 0 && (
               <ActionButton

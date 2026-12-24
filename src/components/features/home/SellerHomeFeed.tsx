@@ -35,6 +35,7 @@ interface SellerHomeFeedProps {
   username: string | null;
   displayName: string | null;
   products: HomeProductCard[];
+  initialEditId?: string | null;
 }
 
 function formatVnd(amount: number | null): string {
@@ -49,9 +50,10 @@ export function SellerHomeFeed({
   username,
   displayName,
   products: initialProducts,
+  initialEditId = null,
 }: SellerHomeFeedProps) {
   const [products, setProducts] = useState<HomeProductCard[]>(initialProducts);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(initialEditId);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [copiedShop, setCopiedShop] = useState(false);
   const { pendingCount, latestReady, dismissReady } = useQueueRealtime(userId, username);
