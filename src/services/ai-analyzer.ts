@@ -14,8 +14,8 @@ import {
 } from '@/schemas/product.schema';
 
 const aiEnvelopeSchema = productAnalysisResultSchema.extend({
-  new_attribute_definitions: z.array(attributeDefinitionSchema).default([]),
-  new_recommended_shots: z.array(recommendedShotSchema).default([]),
+  new_attribute_definitions: z.array(attributeDefinitionSchema).catch([]),
+  new_recommended_shots: z.array(recommendedShotSchema).catch([]),
 });
 
 interface ImageInput {
