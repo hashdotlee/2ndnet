@@ -26,7 +26,7 @@ export default async function DashboardPage() {
       .single(),
     supabase
       .from('products')
-      .select('id, title, category_slug, sale_status, listed_price, sold_price, sold_at')
+      .select('id, title, category_slug, sale_status, listed_price, sold_price, quantity, sold_at')
       .eq('seller_id', user.id)
       .order('created_at', { ascending: false }),
     getEffectiveUserPlan(supabase, user.id),
