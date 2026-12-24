@@ -154,8 +154,12 @@ export function DynamicProductEditor({
     <BottomDrawer open={Boolean(productId)} onClose={onClose} title={product?.title ?? 'Đang tải...'}>
       {product && (
         <div className="max-h-[72dvh] space-y-4 overflow-y-auto pr-1">
-          <div className="flex items-center gap-2">
-            <ActionButton variant="surface" fullWidth onClick={() => void handleCopyShare()}>
+          <div className="grid grid-cols-[1fr_auto] items-center gap-2">
+            <ActionButton
+              variant="surface"
+              className="w-full min-w-0"
+              onClick={() => void handleCopyShare()}
+            >
               {copied ? <Check className="h-4 w-4 text-[var(--accent-primary)]" /> : <Copy className="h-4 w-4" />}
               {copied ? 'Đã copy' : 'Copy bài + Link'}
             </ActionButton>
@@ -321,8 +325,12 @@ export function DynamicProductEditor({
             onChange={(attributes) => setProduct({ ...product, attributes })}
           />
 
-          <div className="flex items-center gap-2 pt-1">
-            <ActionButton fullWidth onClick={() => void handleSave()} disabled={saving || deleting}>
+          <div className="grid grid-cols-[1fr_auto] items-center gap-2 pt-1">
+            <ActionButton
+              onClick={() => void handleSave()}
+              disabled={saving || deleting}
+              className="w-full min-w-0"
+            >
               {saving ? 'Đang lưu...' : 'Lưu thay đổi'}
             </ActionButton>
             <button
@@ -330,7 +338,7 @@ export function DynamicProductEditor({
               onClick={() => void handleDelete()}
               disabled={deleting || saving}
               aria-label="Xóa bài đăng"
-              className={`inline-flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-[var(--radius-md)] px-3.5 text-[var(--text-sm)] font-semibold transition-colors active:scale-95 disabled:opacity-50 ${
+              className={`inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--radius-md)] px-3.5 text-[14px] font-semibold transition-colors active:scale-95 disabled:opacity-50 ${
                 confirmDelete
                   ? 'bg-[var(--status-sold)] text-white'
                   : 'border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--status-sold)]'
