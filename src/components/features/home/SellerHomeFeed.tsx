@@ -13,6 +13,7 @@ import {
 } from '@/components/ui';
 import { useQueueRealtime } from '@/hooks/useQueueRealtime';
 import { QueueNotificationToast } from '@/components/features/camera/QueueNotificationToast';
+import { DynamicProductEditor } from '@/components/features/inventory/DynamicProductEditor';
 
 export interface HomeProductCard {
   id: string;
@@ -40,8 +41,10 @@ export function SellerHomeFeed({
   userId,
   username,
   displayName,
-  products,
+  products: initialProducts,
 }: SellerHomeFeedProps) {
+  const [products, setProducts] = useState<HomeProductCard[]>(initialProducts);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [copiedShop, setCopiedShop] = useState(false);
   const { pendingCount, latestReady, dismissReady } = useQueueRealtime(userId, username);
@@ -112,11 +115,12 @@ export function SellerHomeFeed({
             {products.map((item) => (
               <article
                 key={item.id}
+                onClick={() => setSelectedId(item.id)}
                 onMouseEnter={() => setHoveredId(item.id)}
                 onMouseLeave={() => setHoveredId(null)}
                 onTouchStart={() => setHoveredId(item.id)}
                 onTouchEnd={() => setHoveredId(null)}
-                className="relative aspect-[3/4] overflow-hidden rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+                className="relative aspect-[3/4] cursor-pointer overflow-hidden rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
               >
                 <SlideshowEngine
                   images={item.images}
@@ -150,6 +154,26 @@ export function SellerHomeFeed({
           </div>
         )}
       </section>
+
+      <DynamicProductEditor
+        productId={selectedId}
+        username={username}
+        onClose={() => setSelectedId(null)}
+        onSaved={(updated) => {
+          setProducts((prev) =>
+            prev.map((p) =>
+              p.id === updated.id
+                ? {
+                    ...p,
+                    title: updated.title,
+                    listed_price: updated.listed_price,
+                    condition_percent: updated.condition_percent,
+                  }
+                : p
+            )
+          );
+        }}
+      />
 
       <BottomNav isAuthenticated={Boolean(userId)} />
     </div>
