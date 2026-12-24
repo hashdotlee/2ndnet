@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Check, Flag, MessageCircle, Send, Share2, X } from 'lucide-react';
+import { Check, CheckCircle2, Flag, Home, MessageCircle, RotateCcw, Send, Share2, X } from 'lucide-react';
 import {
+  ActionButton,
   AttributeChips,
   BottomDrawer,
   InfoTrigger,
@@ -57,6 +58,7 @@ export function ShortsReelsFeed({
 }: ShortsReelsFeedProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const itemRefs = useRef<Map<string, HTMLElement>>(new Map());
+  const endCardRef = useRef<HTMLElement | null>(null);
   const [activeId, setActiveId] = useState(initialProductId);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -97,8 +99,11 @@ export function ShortsReelsFeed({
   function handleAutoAdvance(currentIndex: number) {
     if (!UI_CONFIG.shorts.autoAdvanceNextPost) return;
     const nextProduct = products[currentIndex + 1];
-    if (!nextProduct) return;
-    itemRefs.current.get(nextProduct.id)?.scrollIntoView({ behavior: 'smooth' });
+    if (nextProduct) {
+      itemRefs.current.get(nextProduct.id)?.scrollIntoView({ behavior: 'smooth' });
+    } else {
+      endCardRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
   }
 
   async function handleShare(productId: string) {
@@ -285,6 +290,41 @@ export function ShortsReelsFeed({
             </section>
           );
         })}
+
+        <section
+          ref={endCardRef}
+          data-product-id="__end__"
+          className="flex h-[100dvh] w-full snap-start flex-col items-center justify-center gap-4 bg-[var(--bg-canvas)] px-8 text-center"
+        >
+          <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[var(--bg-surface)] text-[var(--accent-primary)] border border-[var(--border-subtle)]">
+            <CheckCircle2 className="h-8 w-8" />
+          </div>
+          <div className="space-y-1">
+            <h2 className="text-[var(--text-xl)] font-bold text-white">Đã xem hết bài</h2>
+            <p className="text-[var(--text-sm)] text-[var(--text-secondary)]">
+              Bạn đã xem hết {products.length} sản phẩm của {seller.display_name}.
+            </p>
+          </div>
+          <div className="mt-2 flex w-full max-w-[260px] flex-col gap-2">
+            <ActionButton fullWidth onClick={onClose}>
+              <Home className="h-4 w-4" />
+              Quay về trang chủ shop
+            </ActionButton>
+            <ActionButton
+              variant="surface"
+              fullWidth
+              onClick={() => {
+                const first = products[0];
+                if (first) {
+                  itemRefs.current.get(first.id)?.scrollIntoView({ behavior: 'smooth' });
+                }
+              }}
+            >
+              <RotateCcw className="h-4 w-4" />
+              Xem lại từ đầu
+            </ActionButton>
+          </div>
+        </section>
       </div>
 
       {contactHint && (
