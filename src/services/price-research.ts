@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { APP_CONFIG } from '@/config/app.config';
 import { createGeminiClient } from '@/lib/gemini';
+import { safeParseAiJson } from '@/lib/ai-json';
 
 const pricePointSchema = z.object({
   label: z.string().min(1),
@@ -21,16 +22,6 @@ export const marketPriceResultSchema = z.object({
 });
 
 export type MarketPriceResult = z.infer<typeof marketPriceResultSchema>;
-
-function extractJsonObject(raw: string): string {
-  const cleaned = raw.replace(/```json|```/gi, '').trim();
-  const start = cleaned.indexOf('{');
-  const end = cleaned.lastIndexOf('}');
-  if (start >= 0 && end > start) {
-    return cleaned.slice(start, end + 1);
-  }
-  return cleaned;
-}
 
 export async function researchMarketPrice(input: {
   title: string;
@@ -64,5 +55,5 @@ export async function researchMarketPrice(input: {
     throw new Error('Không tìm thấy dữ liệu giá thị trường.');
   }
 
-  return marketPriceResultSchema.parse(JSON.parse(extractJsonObject(rawText)));
+  return marketPriceResultSchema.parse(safeParseAiJson(rawText));
 }
