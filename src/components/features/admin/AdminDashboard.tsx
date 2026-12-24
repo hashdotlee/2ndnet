@@ -89,7 +89,7 @@ export function AdminDashboard({
           </Link>
           <h1 className="flex items-center gap-1.5 text-[var(--text-lg)] font-bold text-white">
             <ShieldCheck className="h-5 w-5 text-[var(--accent-primary)]" />
-            Admin · 2ndnet
+            Admin · 2handnet
           </h1>
         </div>
       </header>

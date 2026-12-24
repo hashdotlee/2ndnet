@@ -142,7 +142,7 @@ export function AnalysisReviewPanel({
           </div>
           <a
             href={`mailto:hashdotlee@gmail.com?subject=${encodeURIComponent(
-              '[2ndnet] Báo lỗi phân tích AI'
+              '[2handnet] Báo lỗi phân tích AI'
             )}&body=${encodeURIComponent(
               `Thời gian: ${new Date().toLocaleString('vi-VN')}\nChi tiết lỗi:\n${
                 errorMessage || 'Không rõ lỗi'
@@ -288,7 +288,7 @@ export function AnalysisReviewPanel({
               </p>
               <a
                 href={`mailto:hashdotlee@gmail.com?subject=${encodeURIComponent(
-                  '[2ndnet] Báo lỗi parse mô tả sản phẩm'
+                  '[2handnet] Báo lỗi parse mô tả sản phẩm'
                 )}&body=${encodeURIComponent(
                   `Thời gian: ${new Date().toLocaleString('vi-VN')}\nChi tiết lỗi:\n${errorMessage}`
                 )}`}

@@ -31,9 +31,9 @@ export default function DataDeletionPage() {
       <div className="space-y-2.5 pt-2">
         <a
           href={`mailto:hashdotlee@gmail.com?subject=${encodeURIComponent(
-            '[2ndnet] Yêu cầu xóa toàn bộ dữ liệu cá nhân'
+            '[2handnet] Yêu cầu xóa toàn bộ dữ liệu cá nhân'
           )}&body=${encodeURIComponent(
-            'Tôi yêu cầu xóa toàn bộ tài khoản và dữ liệu cá nhân trên 2ndnet.\nEmail đăng nhập của tôi là: '
+            'Tôi yêu cầu xóa toàn bộ tài khoản và dữ liệu cá nhân trên 2handnet.\nEmail đăng nhập của tôi là: '
           )}`}
           className="inline-flex min-h-[44px] w-full items-center justify-center rounded-[var(--radius-md)] bg-[var(--accent-primary)] px-4 text-[15px] font-semibold text-white"
         >

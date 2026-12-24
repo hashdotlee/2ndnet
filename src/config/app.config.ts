@@ -1,5 +1,5 @@
 export const APP_CONFIG = {
-  name: '2ndnet',
+  name: '2handnet',
   tagline: 'Chụp ảnh · Lên kệ · Chốt đơn',
   ai: {
     model: 'gemini-3.5-flash-lite',
