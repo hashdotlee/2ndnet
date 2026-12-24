@@ -6,10 +6,10 @@ import { useRouter } from 'next/navigation';
 import { LogIn, X } from 'lucide-react';
 import { APP_CONFIG } from '@/config/app.config';
 import { ActionButton, InfoTrigger, StatusPill } from '@/components/ui';
-import { useQueueRealtime } from '@/hooks/useQueueRealtime';
+import type { AttributeDefinition } from '@/schemas/category.schema';
+import type { ProductAnalysisResult } from '@/schemas/product.schema';
 import { LocketCamera } from './LocketCamera';
-import { AnalysisReviewPanel } from './AnalysisReviewPanel';
-import { QueueNotificationToast } from './QueueNotificationToast';
+import { AnalysisReviewPanel, type LocalDraft } from './AnalysisReviewPanel';
 
 interface CameraWorkspaceProps {
   userId: string | null;
@@ -17,17 +17,46 @@ interface CameraWorkspaceProps {
   supabaseConfigured: boolean;
 }
 
-export function CameraWorkspace({
-  userId,
-  username,
-  supabaseConfigured,
-}: CameraWorkspaceProps) {
+function toDraft(analysis: ProductAnalysisResult): LocalDraft {
+  return {
+    category_slug: analysis.category_slug,
+    title: analysis.title,
+    brand: analysis.brand,
+    condition_percent: analysis.condition_percent,
+    condition_notes: analysis.condition_notes,
+    listed_price: analysis.suggested_price_min,
+    suggested_price_min: analysis.suggested_price_min,
+    suggested_price_max: analysis.suggested_price_max,
+    ai_caption: analysis.ai_caption,
+    attributes: analysis.attributes,
+    missing_shots: analysis.missing_shots,
+  };
+}
+
+const EMPTY_MANUAL_DRAFT: LocalDraft = {
+  category_slug: null,
+  title: '',
+  brand: '',
+  condition_percent: 90,
+  condition_notes: '',
+  listed_price: null,
+  suggested_price_min: null,
+  suggested_price_max: null,
+  ai_caption: '',
+  attributes: {},
+  missing_shots: [],
+};
+
+export function CameraWorkspace({ userId, supabaseConfigured }: CameraWorkspaceProps) {
   const router = useRouter();
   const splitRef = useRef<HTMLDivElement | null>(null);
-  const [activeProductId, setActiveProductId] = useState<string | null>(null);
-  const [topPercent, setTopPercent] = useState(32);
-  const { pendingCount, incrementLocalPending, latestReady, dismissReady } =
-    useQueueRealtime(userId, username);
+  const [topPercent, setTopPercent] = useState(26);
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const [status, setStatus] = useState<'idle' | 'analyzing' | 'ready' | 'failed'>('idle');
+  const [draft, setDraft] = useState<LocalDraft | null>(null);
+  const [definitions, setDefinitions] = useState<AttributeDefinition[]>([]);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [publishing, setPublishing] = useState(false);
 
   function startResize(e: React.PointerEvent<HTMLButtonElement>) {
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -40,16 +69,107 @@ export function CameraWorkspace({
     setTopPercent(Math.min(78, Math.max(18, Math.round(raw))));
   }
 
-  function handleEnqueued(productId: string) {
-    setActiveProductId(productId);
+  async function runAnalyze(files: File[]) {
+    setPendingFiles(files);
+    setStatus('analyzing');
+    setErrorMessage(null);
     setTopPercent(48);
-    incrementLocalPending();
+
+    const fd = new FormData();
+    files.forEach((f) => fd.append('images', f));
+
+    try {
+      const res = await fetch('/api/ai/analyze', { method: 'POST', body: fd });
+      const raw = await res.text();
+      const json = raw
+        ? (JSON.parse(raw) as {
+            ok?: boolean;
+            analysis?: ProductAnalysisResult;
+            definitions?: AttributeDefinition[];
+            message?: string;
+          })
+        : null;
+
+      if (!res.ok || !json?.ok || !json.analysis) {
+        throw new Error(json?.message ?? `Lỗi phân tích (HTTP ${res.status}).`);
+      }
+
+      setDraft(toDraft(json.analysis));
+      setDefinitions(json.definitions ?? []);
+      setStatus('ready');
+      setTopPercent(60);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Lỗi kết nối.');
+      setStatus('failed');
+    }
+  }
+
+  async function handleParseNaturalText(text: string) {
+    setErrorMessage(null);
+    const res = await fetch('/api/ai/parse-text', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text }),
+    });
+    const raw = await res.text();
+    const json = raw
+      ? (JSON.parse(raw) as {
+          ok?: boolean;
+          analysis?: ProductAnalysisResult;
+          definitions?: AttributeDefinition[];
+          message?: string;
+        })
+      : null;
+
+    if (!res.ok || !json?.ok || !json.analysis) {
+      setErrorMessage(json?.message ?? 'Không thể tách thông số từ văn bản.');
+      return;
+    }
+
+    setDraft(toDraft(json.analysis));
+    setDefinitions(json.definitions ?? []);
+    setStatus('ready');
+    setTopPercent(62);
+  }
+
+  async function handlePublish() {
+    if (!draft || pendingFiles.length === 0 || publishing) return;
+    setPublishing(true);
+    setErrorMessage(null);
+
+    try {
+      const fd = new FormData();
+      fd.append('payload', JSON.stringify(draft));
+      pendingFiles.forEach((f) => fd.append('images', f));
+
+      const res = await fetch('/api/products/publish', { method: 'POST', body: fd });
+      const raw = await res.text();
+      const json = raw ? (JSON.parse(raw) as { ok?: boolean; message?: string }) : null;
+
+      if (!res.ok || !json?.ok) {
+        throw new Error(json?.message ?? `Đăng bài thất bại (HTTP ${res.status}).`);
+      }
+
+      router.push('/');
+      router.refresh();
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Lỗi khi đăng bài.');
+    } finally {
+      setPublishing(false);
+    }
+  }
+
+  function handleDiscard() {
+    setPendingFiles([]);
+    setDraft(null);
+    setDefinitions([]);
+    setErrorMessage(null);
+    setStatus('idle');
+    setTopPercent(24);
   }
 
   return (
     <div className="flex h-full flex-col gap-1.5 overflow-hidden">
-      <QueueNotificationToast notification={latestReady} onDismiss={dismissReady} />
-
       <header className="flex shrink-0 items-center justify-between">
         <div className="flex items-center gap-2">
           <Link
@@ -62,18 +182,24 @@ export function CameraWorkspace({
           <span className="text-[var(--text-lg)] font-bold tracking-tight">{APP_CONFIG.name}</span>
         </div>
         <div className="flex items-center gap-1">
-          {pendingCount > 0 ? (
-            <StatusPill status="processing" />
-          ) : (
-            <StatusPill status={userId ? 'available' : 'queued'} />
-          )}
+          <StatusPill
+            status={
+              status === 'analyzing'
+                ? 'processing'
+                : status === 'failed'
+                  ? 'failed'
+                  : userId
+                    ? 'available'
+                    : 'queued'
+            }
+          />
           <InfoTrigger
-            title="Hàng đợi phân tích AI"
+            title="Cơ chế tiết kiệm tài nguyên"
             content={
               <ul className="space-y-2 text-[var(--text-sm)]">
-                <li>Đang xử lý ngầm: {pendingCount} sản phẩm</li>
+                <li>Ảnh và thông tin chỉ được lưu vào hệ thống khi bạn bấm Đăng bài.</li>
+                <li>Nếu phân tích lỗi hoặc bấm Hủy bỏ, 0 byte dữ liệu rác được tạo ra.</li>
                 <li>Supabase: {supabaseConfigured ? 'Đã kết nối' : 'Chưa điền .env.local'}</li>
-                <li>Kéo thanh ngang ở giữa để phóng to phần kết quả AI hoặc khung chụp ảnh.</li>
               </ul>
             }
           />
@@ -83,16 +209,23 @@ export function CameraWorkspace({
       <div ref={splitRef} className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <div style={{ height: `${topPercent}%` }} className="min-h-[84px] overflow-hidden">
           <AnalysisReviewPanel
-            productId={activeProductId}
-            onPublished={() => {
-              setActiveProductId(null);
-              router.push('/');
-              router.refresh();
+            status={status}
+            draft={draft}
+            definitions={definitions}
+            errorMessage={errorMessage}
+            publishing={publishing}
+            onDraftChange={setDraft}
+            onRetry={() => void runAnalyze(pendingFiles)}
+            onManualMode={() => {
+              setDraft(EMPTY_MANUAL_DRAFT);
+              setDefinitions([]);
+              setErrorMessage(null);
+              setStatus('ready');
+              setTopPercent(62);
             }}
-            onDiscarded={() => {
-              setActiveProductId(null);
-              setTopPercent(24);
-            }}
+            onParseNaturalText={handleParseNaturalText}
+            onPublish={() => void handlePublish()}
+            onDiscard={handleDiscard}
           />
         </div>
 
@@ -108,7 +241,11 @@ export function CameraWorkspace({
         </button>
 
         <div className="min-h-0 flex-1 overflow-hidden">
-          <LocketCamera onEnqueued={handleEnqueued} disabled={!userId} />
+          <LocketCamera
+            onAnalyze={(files) => void runAnalyze(files)}
+            analyzing={status === 'analyzing'}
+            disabled={!userId}
+          />
         </div>
       </div>
 
@@ -116,7 +253,7 @@ export function CameraWorkspace({
         <Link href="/login" className="w-full shrink-0">
           <ActionButton variant="surface" fullWidth>
             <LogIn className="h-5 w-5" />
-            Đăng nhập để lưu &amp; phân tích
+            Đăng nhập để phân tích &amp; đăng bài
           </ActionButton>
         </Link>
       )}
