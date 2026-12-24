@@ -248,7 +248,22 @@ export function AnalysisReviewPanel({
           </label>
 
           {errorMessage && (
-            <p className="text-[var(--text-xs)] text-[var(--status-sold)]">{errorMessage}</p>
+            <div className="space-y-2 rounded-[var(--radius-sm)] border border-[var(--status-sold)]/40 bg-[var(--bg-elevated)] p-2.5">
+              <p className="font-mono text-[var(--text-xs)] text-[var(--status-sold)] break-words">
+                {errorMessage}
+              </p>
+              <a
+                href={`mailto:hashdotlee@gmail.com?subject=${encodeURIComponent(
+                  '[2ndnet] Báo lỗi parse mô tả sản phẩm'
+                )}&body=${encodeURIComponent(
+                  `Thời gian: ${new Date().toLocaleString('vi-VN')}\nChi tiết lỗi:\n${errorMessage}`
+                )}`}
+                className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-[var(--text-xs)] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              >
+                <LifeBuoy className="h-4 w-4" />
+                Gửi hỗ trợ
+              </a>
+            </div>
           )}
 
           <div className="grid grid-cols-2 gap-2 pt-1">

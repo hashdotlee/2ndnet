@@ -36,9 +36,65 @@ async function loadSchemaCatalog() {
   return (existingSchemas ?? []) as CategorySchema[];
 }
 
+function mergeDefinitions(
+  base: AttributeDefinition[],
+  incoming: AttributeDefinition[]
+): AttributeDefinition[] {
+  const seen = new Set(base.map((d) => d.key));
+  const extra = incoming.filter((d) => !seen.has(d.key));
+  return [...base, ...extra];
+}
+
+function inferMissingDefinitions(
+  attributes: Record<string, unknown>,
+  known: AttributeDefinition[]
+): AttributeDefinition[] {
+  const knownKeys = new Set(known.map((d) => d.key));
+  return Object.keys(attributes)
+    .filter((key) => /^[a-z0-9_]+$/.test(key) && !knownKeys.has(key))
+    .map((key) => ({
+      key,
+      label: key.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase()),
+      type: 'text' as const,
+      priority: 5,
+    }));
+}
+
+async function upsertSellerCustomDefinitions(
+  sellerId: string,
+  categorySlug: string,
+  newDefs: AttributeDefinition[]
+): Promise<AttributeDefinition[]> {
+  try {
+    const supabase = createSupabaseAdminClient();
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('custom_attribute_definitions')
+      .eq('id', sellerId)
+      .single();
+
+    const map =
+      (profile as { custom_attribute_definitions?: Record<string, AttributeDefinition[]> } | null)
+        ?.custom_attribute_definitions ?? {};
+    const existingForCat = Array.isArray(map[categorySlug]) ? map[categorySlug] : [];
+    const merged = mergeDefinitions(existingForCat, newDefs);
+
+    if (merged.length > existingForCat.length) {
+      await supabase
+        .from('profiles')
+        .update({ custom_attribute_definitions: { ...map, [categorySlug]: merged } })
+        .eq('id', sellerId);
+    }
+    return merged;
+  } catch {
+    return newDefs;
+  }
+}
+
 async function finalizeAnalysis(
   rawText: string | undefined,
-  schemas: CategorySchema[]
+  schemas: CategorySchema[],
+  options: { scope: 'global' | 'seller'; sellerId?: string; fallbackText?: string }
 ): Promise<AnalysisWithSchema> {
   if (!rawText) {
     throw new Error('Gemini không trả về dữ liệu phân tích.');
@@ -48,25 +104,39 @@ async function finalizeAnalysis(
   const existing = schemas.find((s) => s.slug === parsed.category_slug);
 
   let definitions: AttributeDefinition[] = existing?.attribute_definitions ?? [];
+  const inferred = inferMissingDefinitions(
+    parsed.attributes,
+    mergeDefinitions(definitions, parsed.new_attribute_definitions)
+  );
+  const discoveredDefs = mergeDefinitions(parsed.new_attribute_definitions, inferred);
 
-  if (
-    !existing ||
-    parsed.new_attribute_definitions.length > 0 ||
-    parsed.new_recommended_shots.length > 0
-  ) {
-    const supabase = createSupabaseAdminClient();
-    const { data: upserted } = await supabase.rpc('upsert_category_schema', {
-      p_slug: parsed.category_slug,
-      p_display_name: parsed.category_display_name,
-      p_new_attributes: parsed.new_attribute_definitions,
-      p_new_shots: parsed.new_recommended_shots,
-    });
-    const row = upserted as { attribute_definitions?: AttributeDefinition[] } | null;
-    if (row?.attribute_definitions) {
-      definitions = row.attribute_definitions;
-    } else if (parsed.new_attribute_definitions.length > 0) {
-      definitions = [...definitions, ...parsed.new_attribute_definitions];
+  if (options.scope === 'global') {
+    if (
+      !existing ||
+      discoveredDefs.length > 0 ||
+      parsed.new_recommended_shots.length > 0
+    ) {
+      const supabase = createSupabaseAdminClient();
+      const { data: upserted } = await supabase.rpc('upsert_category_schema', {
+        p_slug: parsed.category_slug,
+        p_display_name: parsed.category_display_name,
+        p_new_attributes: discoveredDefs,
+        p_new_shots: parsed.new_recommended_shots,
+      });
+      const row = upserted as { attribute_definitions?: AttributeDefinition[] } | null;
+      if (row?.attribute_definitions) {
+        definitions = row.attribute_definitions;
+      } else {
+        definitions = mergeDefinitions(definitions, discoveredDefs);
+      }
     }
+  } else if (options.sellerId) {
+    const personalDefs = await upsertSellerCustomDefinitions(
+      options.sellerId,
+      parsed.category_slug,
+      discoveredDefs
+    );
+    definitions = mergeDefinitions(definitions, personalDefs);
   }
 
   const knownShots = new Map(
@@ -77,6 +147,12 @@ async function finalizeAnalysis(
   );
 
   const normalizedResult = productAnalysisResultSchema.parse(parsed);
+  if (normalizedResult.title === 'Sản phẩm 2nd' && options.fallbackText) {
+    normalizedResult.title = options.fallbackText.slice(0, 80);
+  }
+  if (!normalizedResult.ai_caption && options.fallbackText) {
+    normalizedResult.ai_caption = options.fallbackText;
+  }
   normalizedResult.missing_shots = normalizedResult.missing_shots.map((shot) => {
     const matched =
       knownShots.get(shot.id.toLowerCase()) ??
@@ -138,7 +214,7 @@ export async function analyzeProductImagesWithSchema(
     },
   });
 
-  return finalizeAnalysis(response.text?.trim(), schemas);
+  return finalizeAnalysis(response.text?.trim(), schemas, { scope: 'global' });
 }
 
 export async function analyzeProductImages(
@@ -149,7 +225,8 @@ export async function analyzeProductImages(
 }
 
 export async function parseNaturalLanguageProduct(
-  rawInput: string
+  rawInput: string,
+  sellerId?: string
 ): Promise<AnalysisWithSchema> {
   const schemas = await loadSchemaCatalog();
   const prompt = [
@@ -175,5 +252,9 @@ export async function parseNaturalLanguageProduct(
     },
   });
 
-  return finalizeAnalysis(response.text?.trim(), schemas);
+  return finalizeAnalysis(response.text?.trim(), schemas, {
+    scope: 'seller',
+    sellerId,
+    fallbackText: rawInput,
+  });
 }
