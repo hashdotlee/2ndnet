@@ -10,6 +10,7 @@ import {
   BottomNav,
   InfoTrigger,
   LegalComplianceInfo,
+  PullToRefresh,
   SlideshowEngine,
   StatusPill,
   type SlideshowImage,
@@ -83,6 +84,7 @@ export function SellerHomeFeed({
   }
 
   return (
+    <PullToRefresh>
     <div className="flex min-h-[100dvh] flex-col pb-20">
       <QueueNotificationToast notification={latestReady} onDismiss={dismissReady} />
 
@@ -237,5 +239,6 @@ export function SellerHomeFeed({
 
       <BottomNav isAuthenticated={Boolean(userId)} />
     </div>
+    </PullToRefresh>
   );
 }
