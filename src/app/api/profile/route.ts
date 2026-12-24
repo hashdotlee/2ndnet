@@ -10,6 +10,11 @@ const updateProfileSchema = z.object({
     .regex(/^[a-z0-9._-]{3,30}$/, 'ID shop dài 3-30 ký tự, chỉ gồm chữ thường, số, ., _, -'),
   zalo_phone: z.string().trim().max(20).nullable().optional(),
   messenger_link: z.string().trim().max(80).nullable().optional(),
+  accent_color: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/, 'Mã màu phải có dạng #RRGGBB')
+    .optional(),
+  banner_url: z.string().trim().url('Link ảnh nền không hợp lệ').max(500).nullable().optional(),
 });
 
 export async function PATCH(request: Request) {
@@ -38,9 +43,11 @@ export async function PATCH(request: Request) {
         username: parsed.data.username,
         zalo_phone: parsed.data.zalo_phone || null,
         messenger_link: parsed.data.messenger_link || null,
+        ...(parsed.data.accent_color ? { accent_color: parsed.data.accent_color } : {}),
+        ...(parsed.data.banner_url !== undefined ? { banner_url: parsed.data.banner_url || null } : {}),
       })
       .eq('id', user.id)
-      .select('username, zalo_phone, messenger_link')
+      .select('username, zalo_phone, messenger_link, accent_color, banner_url')
       .single();
 
     if (error) {

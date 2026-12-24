@@ -4,20 +4,35 @@ import { useState } from 'react';
 import { Check, Link2 } from 'lucide-react';
 import { ActionButton } from '@/components/ui';
 
+const PRESET_COLORS = [
+  '#10b981',
+  '#3b82f6',
+  '#8b5cf6',
+  '#ec4899',
+  '#f59e0b',
+  '#ef4444',
+] as const;
+
 interface ShopSettingsCardProps {
   initialUsername: string;
   initialZaloPhone: string;
   initialMessengerLink: string;
+  initialAccentColor?: string;
+  initialBannerUrl?: string;
 }
 
 export function ShopSettingsCard({
   initialUsername,
   initialZaloPhone,
   initialMessengerLink,
+  initialAccentColor = '#10b981',
+  initialBannerUrl = '',
 }: ShopSettingsCardProps) {
   const [username, setUsername] = useState(initialUsername);
   const [zaloPhone, setZaloPhone] = useState(initialZaloPhone);
   const [messengerLink, setMessengerLink] = useState(initialMessengerLink);
+  const [accentColor, setAccentColor] = useState(initialAccentColor);
+  const [bannerUrl, setBannerUrl] = useState(initialBannerUrl);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -34,6 +49,8 @@ export function ShopSettingsCard({
           username: username.trim().toLowerCase(),
           zalo_phone: zaloPhone.trim() || null,
           messenger_link: messengerLink.trim() || null,
+          accent_color: accentColor,
+          banner_url: bannerUrl.trim() || null,
         }),
       });
       const json = (await res.json()) as { ok: boolean; message?: string };
@@ -91,6 +108,44 @@ export function ShopSettingsCard({
           />
         </label>
       </div>
+
+      <div className="space-y-1.5">
+        <span className="text-[var(--text-xs)] text-[var(--text-secondary)]">Màu chủ đạo shop</span>
+        <div className="flex items-center gap-2">
+          {PRESET_COLORS.map((hex) => (
+            <button
+              key={hex}
+              type="button"
+              onClick={() => setAccentColor(hex)}
+              aria-label={`Chọn màu ${hex}`}
+              className={`h-8 w-8 rounded-full border-2 transition-transform active:scale-95 ${
+                accentColor.toLowerCase() === hex ? 'border-white scale-110' : 'border-transparent'
+              }`}
+              style={{ backgroundColor: hex }}
+            />
+          ))}
+          <input
+            type="color"
+            value={accentColor}
+            onChange={(e) => setAccentColor(e.target.value)}
+            aria-label="Chọn màu tùy chỉnh"
+            className="h-8 w-8 cursor-pointer rounded-full border border-[var(--border-subtle)] bg-transparent"
+          />
+        </div>
+      </div>
+
+      <label className="block space-y-1">
+        <span className="text-[var(--text-xs)] text-[var(--text-secondary)]">
+          Link ảnh nền / ảnh bìa shop
+        </span>
+        <input
+          type="url"
+          value={bannerUrl}
+          onChange={(e) => setBannerUrl(e.target.value)}
+          placeholder="https://..."
+          className="min-h-[44px] w-full rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 text-[14px] text-[var(--text-primary)]"
+        />
+      </label>
 
       {error && <p className="text-[var(--text-xs)] text-[var(--status-sold)]">{error}</p>}
 

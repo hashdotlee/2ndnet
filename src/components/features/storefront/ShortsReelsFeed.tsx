@@ -39,6 +39,8 @@ export interface PublicSeller {
   display_name: string;
   zalo_phone: string | null;
   messenger_link: string | null;
+  accent_color?: string | null;
+  banner_url?: string | null;
 }
 
 interface ShortsReelsFeedProps {
