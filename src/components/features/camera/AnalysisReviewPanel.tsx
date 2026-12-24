@@ -23,6 +23,7 @@ export interface LocalDraft {
   condition_percent: number | null;
   condition_notes: string;
   listed_price: number | null;
+  quantity: number;
   suggested_price_min: number | null;
   suggested_price_max: number | null;
   ai_caption: string;
@@ -228,22 +229,40 @@ export function AnalysisReviewPanel({
               </div>
             </label>
 
-            <label className="block space-y-1">
-              <span className="text-[var(--text-xs)] text-[var(--text-secondary)]">Độ mới (%)</span>
-              <input
-                type="number"
-                min={0}
-                max={100}
-                value={draft.condition_percent ?? ''}
-                onChange={(e) =>
-                  onDraftChange({
-                    ...draft,
-                    condition_percent: e.target.value ? Number(e.target.value) : null,
-                  })
-                }
-                className="min-h-[44px] w-full rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 text-[var(--text-base)] text-[var(--text-primary)]"
-              />
-            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block space-y-1">
+                <span className="text-[var(--text-xs)] text-[var(--text-secondary)]">Độ mới (%)</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={draft.condition_percent ?? ''}
+                  onChange={(e) =>
+                    onDraftChange({
+                      ...draft,
+                      condition_percent: e.target.value ? Number(e.target.value) : null,
+                    })
+                  }
+                  className="min-h-[44px] w-full rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 text-[var(--text-base)] text-[var(--text-primary)]"
+                />
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-[var(--text-xs)] text-[var(--text-secondary)]">Số lượng</span>
+                <input
+                  type="number"
+                  min={1}
+                  value={draft.quantity}
+                  onChange={(e) =>
+                    onDraftChange({
+                      ...draft,
+                      quantity: Math.max(1, Number(e.target.value) || 1),
+                    })
+                  }
+                  className="min-h-[44px] w-full rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 text-[var(--text-base)] text-[var(--text-primary)]"
+                />
+              </label>
+            </div>
           </div>
 
           <DynamicAttributeFields

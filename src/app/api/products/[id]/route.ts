@@ -9,6 +9,7 @@ const updateProductSchema = z.object({
   condition_percent: z.number().int().min(0).max(100).optional(),
   condition_notes: z.string().max(600).optional(),
   listed_price: z.number().int().nonnegative().nullable().optional(),
+  quantity: z.number().int().min(0).optional(),
   sale_status: saleStatusSchema.optional(),
   sold_price: z.number().int().nonnegative().nullable().optional(),
   ai_caption: z.string().max(2000).optional(),
