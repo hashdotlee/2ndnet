@@ -203,7 +203,7 @@ export function DynamicProductEditor({
                   setActiveShotId(product.missing_shots[0]?.id ?? null);
                   fileRef.current?.click();
                 }}
-                className="inline-flex h-[var(--touch-target)] items-center gap-1.5 rounded-[var(--radius-sm)] bg-[var(--accent-primary)] px-3 text-[var(--text-xs)] font-semibold text-[var(--accent-foreground)]"
+                className="inline-flex h-[var(--touch-target)] items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-sm)] bg-[var(--accent-primary)] px-3 text-[13px] font-semibold text-white"
               >
                 <Camera className="h-4 w-4" />
                 {appending ? 'Đang gửi' : 'Chụp bù'}
