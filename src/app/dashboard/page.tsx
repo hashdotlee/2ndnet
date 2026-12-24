@@ -20,7 +20,7 @@ export default async function DashboardPage() {
   const [{ data: profile }, { data: products }] = await Promise.all([
     supabase
       .from('profiles')
-      .select('display_name, tax_threshold_vnd')
+      .select('username, display_name, zalo_phone, messenger_link, tax_threshold_vnd')
       .eq('id', user.id)
       .single(),
     supabase
@@ -31,11 +31,16 @@ export default async function DashboardPage() {
   ]);
 
   const rows = (products ?? []) as FinanceProductRow[];
-  const threshold =
-    (profile as { tax_threshold_vnd?: number } | null)?.tax_threshold_vnd ??
-    APP_CONFIG.tax.annualExemptThresholdVnd;
-  const displayName =
-    (profile as { display_name?: string } | null)?.display_name ?? APP_CONFIG.name;
+  const prof = profile as {
+    username?: string;
+    display_name?: string;
+    zalo_phone?: string | null;
+    messenger_link?: string | null;
+    tax_threshold_vnd?: number;
+  } | null;
+
+  const threshold = prof?.tax_threshold_vnd ?? APP_CONFIG.tax.annualExemptThresholdVnd;
+  const displayName = prof?.display_name ?? APP_CONFIG.name;
 
   const summary = calculateFinanceSummary(rows, threshold);
   const { series: dailySeries, nextDayForecastVnd } = buildDailyRevenueSeries(rows, 7);
@@ -44,6 +49,9 @@ export default async function DashboardPage() {
     <AppViewport>
       <FinanceDashboard
         displayName={displayName}
+        username={prof?.username ?? ''}
+        zaloPhone={prof?.zalo_phone ?? ''}
+        messengerLink={prof?.messenger_link ?? ''}
         summary={summary}
         dailySeries={dailySeries}
         nextDayForecastVnd={nextDayForecastVnd}

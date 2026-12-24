@@ -16,6 +16,7 @@ interface EditableProduct {
   condition_percent: number | null;
   condition_notes: string | null;
   listed_price: number | null;
+  quantity?: number;
   sale_status: 'available' | 'reserved' | 'sold';
   sold_price: number | null;
   ai_caption: string | null;
@@ -84,6 +85,7 @@ export function DynamicProductEditor({
         body: JSON.stringify({
           title: product.title ?? undefined,
           listed_price: product.listed_price,
+          quantity: product.quantity ?? 1,
           sale_status: product.sale_status,
           sold_price:
             product.sale_status === 'sold'
@@ -274,20 +276,20 @@ export function DynamicProductEditor({
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-3 gap-2">
             <label className="block space-y-1">
-              <span className="text-[var(--text-sm)] text-[var(--text-secondary)]">Giá bán (VNĐ)</span>
+              <span className="text-[var(--text-xs)] text-[var(--text-secondary)]">Giá (VNĐ)</span>
               <input
                 type="number"
                 value={product.listed_price ?? ''}
                 onChange={(e) =>
                   setProduct({ ...product, listed_price: e.target.value ? Number(e.target.value) : null })
                 }
-                className="min-h-[44px] w-full rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 text-[var(--text-base)] text-[var(--text-primary)]"
+                className="min-h-[44px] w-full rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 text-[var(--text-base)] text-[var(--text-primary)]"
               />
             </label>
             <label className="block space-y-1">
-              <span className="text-[var(--text-sm)] text-[var(--text-secondary)]">Độ mới (%)</span>
+              <span className="text-[var(--text-xs)] text-[var(--text-secondary)]">Độ mới (%)</span>
               <input
                 type="number"
                 min={0}
@@ -296,7 +298,19 @@ export function DynamicProductEditor({
                 onChange={(e) =>
                   setProduct({ ...product, condition_percent: e.target.value ? Number(e.target.value) : null })
                 }
-                className="min-h-[44px] w-full rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 text-[var(--text-base)] text-[var(--text-primary)]"
+                className="min-h-[44px] w-full rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 text-[var(--text-base)] text-[var(--text-primary)]"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-[var(--text-xs)] text-[var(--text-secondary)]">Số lượng</span>
+              <input
+                type="number"
+                min={0}
+                value={product.quantity ?? 1}
+                onChange={(e) =>
+                  setProduct({ ...product, quantity: Math.max(0, Number(e.target.value) || 0) })
+                }
+                className="min-h-[44px] w-full rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 text-[var(--text-base)] text-[var(--text-primary)]"
               />
             </label>
           </div>

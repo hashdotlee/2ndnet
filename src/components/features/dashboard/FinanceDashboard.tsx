@@ -12,9 +12,13 @@ import {
 } from '@/services/finance';
 import { DailyRevenueChart } from './DailyRevenueChart';
 import { SalesStrategyCard } from './SalesStrategyCard';
+import { ShopSettingsCard } from './ShopSettingsCard';
 
 interface FinanceDashboardProps {
   displayName: string;
+  username: string;
+  zaloPhone: string;
+  messengerLink: string;
   summary: FinanceSummary;
   dailySeries: DailyRevenuePoint[];
   nextDayForecastVnd: number;
@@ -23,6 +27,9 @@ interface FinanceDashboardProps {
 
 export function FinanceDashboard({
   displayName,
+  username,
+  zaloPhone,
+  messengerLink,
   summary,
   dailySeries,
   nextDayForecastVnd,
@@ -129,6 +136,12 @@ export function FinanceDashboard({
             </span>
           </div>
         </div>
+
+        <ShopSettingsCard
+          initialUsername={username}
+          initialZaloPhone={zaloPhone}
+          initialMessengerLink={messengerLink}
+        />
 
         <ActionButton variant="surface" fullWidth onClick={handleExportCsv}>
           <Download className="h-5 w-5" />
