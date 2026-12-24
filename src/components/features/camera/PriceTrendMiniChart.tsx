@@ -14,6 +14,91 @@ interface PriceTrendMiniChartProps {
   onApplySuggestedPrice: (price: number) => void;
 }
 
+interface ChartPoint {
+  x: number;
+  y: number;
+  label: string;
+  price: number;
+}
+
+function buildSmoothPath(pts: ChartPoint[]): string {
+  if (pts.length === 0) return '';
+  if (pts.length === 1) return `M ${pts[0]!.x.toFixed(1)} ${pts[0]!.y.toFixed(1)}`;
+
+  let d = `M ${pts[0]!.x.toFixed(1)} ${pts[0]!.y.toFixed(1)}`;
+  for (let i = 0; i < pts.length - 1; i += 1) {
+    const p0 = pts[Math.max(0, i - 1)]!;
+    const p1 = pts[i]!;
+    const p2 = pts[i + 1]!;
+    const p3 = pts[Math.min(pts.length - 1, i + 2)]!;
+
+    const cp1x = p1.x + (p2.x - p0.x) / 6;
+    const cp1y = p1.y + (p2.y - p0.y) / 6;
+    const cp2x = p2.x - (p3.x - p1.x) / 6;
+    const cp2y = p2.y - (p3.y - p1.y) / 6;
+
+    d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+  }
+  return d;
+}
+
+function SmoothCurveSvg({
+  series,
+  width,
+  height,
+  gradientId,
+}: {
+  series: Array<{ label: string; price: number }>;
+  width: number;
+  height: number;
+  gradientId: string;
+}) {
+  const padX = 6;
+  const padY = 6;
+  const values = series.map((p) => p.price);
+  const minVal = Math.min(...values);
+  const maxVal = Math.max(...values);
+  const range = Math.max(1, maxVal - minVal);
+
+  const coords: ChartPoint[] = series.map((p, idx) => ({
+    ...p,
+    x: padX + (idx / Math.max(1, series.length - 1)) * (width - padX * 2),
+    y: height - padY - ((p.price - minVal) / range) * (height - padY * 2),
+  }));
+
+  const linePath = buildSmoothPath(coords);
+  const first = coords[0]!;
+  const last = coords[coords.length - 1]!;
+  const areaPath = `${linePath} L ${last.x.toFixed(1)} ${height} L ${first.x.toFixed(1)} ${height} Z`;
+
+  return (
+    <svg viewBox={`0 0 ${width} ${height}`} className="h-full w-full overflow-visible">
+      <defs>
+        <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#10b981" stopOpacity="0.28" />
+          <stop offset="100%" stopColor="#10b981" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <path d={areaPath} fill={`url(#${gradientId})`} />
+      <path
+        d={linePath}
+        fill="none"
+        stroke="var(--accent-primary)"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+      <circle
+        cx={last.x}
+        cy={last.y}
+        r="3.5"
+        fill="#ffffff"
+        stroke="var(--accent-primary)"
+        strokeWidth="2"
+      />
+    </svg>
+  );
+}
+
 export function PriceTrendMiniChart({
   title,
   brand,
@@ -61,8 +146,16 @@ export function PriceTrendMiniChart({
     };
   }, [title, brand, conditionPercent]);
 
-  const points = data?.price_history ?? [];
+  const history = data?.price_history ?? [];
   const activePrice = currentPrice ?? data?.suggested_price ?? 0;
+
+  // Ensure the current/suggested price is always the final point ON the smooth curve
+  const series =
+    history.length > 0
+      ? activePrice > 0
+        ? [...history.slice(0, -1), { label: 'Hiện tại', price: activePrice }]
+        : history
+      : [];
 
   if (loading) {
     return (
@@ -72,7 +165,7 @@ export function PriceTrendMiniChart({
     );
   }
 
-  if (points.length < 2) {
+  if (series.length < 2) {
     return (
       <button
         type="button"
@@ -85,28 +178,6 @@ export function PriceTrendMiniChart({
     );
   }
 
-  const allValues = [...points.map((p) => p.price), activePrice].filter((v) => v > 0);
-  const minVal = Math.min(...allValues);
-  const maxVal = Math.max(...allValues);
-  const range = Math.max(1, maxVal - minVal);
-
-  const w = 104;
-  const h = 36;
-  const pad = 5;
-
-  const coords = points.map((p, idx) => {
-    const x = pad + (idx / (points.length - 1)) * (w - pad * 2);
-    const y = h - pad - ((p.price - minVal) / range) * (h - pad * 2);
-    return { x, y, ...p };
-  });
-
-  const polyline = coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
-  const currentY =
-    activePrice > 0
-      ? h - pad - ((activePrice - minVal) / range) * (h - pad * 2)
-      : coords[coords.length - 1]!.y;
-  const lastX = coords[coords.length - 1]!.x;
-
   return (
     <>
       <button
@@ -115,24 +186,9 @@ export function PriceTrendMiniChart({
         aria-label="Xem chi tiết biểu đồ giá thị trường"
         className="flex h-[44px] w-[112px] shrink-0 items-center justify-center rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-1 hover:border-[var(--accent-primary)]"
       >
-        <svg viewBox={`0 0 ${w} ${h}`} className="h-9 w-full overflow-visible">
-          <polyline
-            fill="none"
-            stroke="rgba(161, 161, 170, 0.7)"
-            strokeWidth="1.75"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            points={polyline}
-          />
-          <circle
-            cx={lastX}
-            cy={currentY}
-            r="3.5"
-            fill="var(--accent-primary)"
-            stroke="var(--bg-elevated)"
-            strokeWidth="1.5"
-          />
-        </svg>
+        <div className="h-9 w-full">
+          <SmoothCurveSvg series={series} width={104} height={36} gradientId="miniPriceGrad" />
+        </div>
       </button>
 
       <BottomDrawer
@@ -141,6 +197,10 @@ export function PriceTrendMiniChart({
         title="Biểu đồ giá thị trường"
       >
         <div className="space-y-4">
+          <div className="h-28 w-full rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] p-3">
+            <SmoothCurveSvg series={series} width={320} height={88} gradientId="fullPriceGrad" />
+          </div>
+
           {data && data.suggested_price > 0 && (
             <div className="flex items-center justify-between rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] p-3">
               <div>
@@ -157,33 +217,26 @@ export function PriceTrendMiniChart({
                   onApplySuggestedPrice(data.suggested_price);
                   setDrawerOpen(false);
                 }}
-                className="min-h-[40px] rounded-[var(--radius-sm)] bg-[var(--accent-primary)] px-3 text-[var(--text-xs)] font-semibold text-[var(--accent-foreground)]"
+                className="min-h-[40px] whitespace-nowrap rounded-[var(--radius-sm)] bg-[var(--accent-primary)] px-3 text-[var(--text-xs)] font-semibold text-[var(--accent-foreground)]"
               >
                 Áp dụng giá này
               </button>
             </div>
           )}
 
-          {points.length > 0 && (
-            <div className="space-y-1.5">
-              <p className="text-[var(--text-xs)] font-semibold text-[var(--text-secondary)]">
-                Mốc giá theo thời gian
-              </p>
-              <div className="grid grid-cols-4 gap-1.5">
-                {points.map((p) => (
-                  <div
-                    key={p.label}
-                    className="rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] p-2 text-center"
-                  >
-                    <p className="text-[var(--text-xs)] text-[var(--text-muted)]">{p.label}</p>
-                    <p className="mt-0.5 text-[var(--text-xs)] font-semibold text-[var(--text-primary)]">
-                      {formatVnd(p.price)}
-                    </p>
-                  </div>
-                ))}
+          <div className="grid grid-cols-4 gap-1.5">
+            {series.map((p) => (
+              <div
+                key={p.label}
+                className="rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] p-2 text-center"
+              >
+                <p className="text-[var(--text-xs)] text-[var(--text-muted)]">{p.label}</p>
+                <p className="mt-0.5 text-[var(--text-xs)] font-semibold text-[var(--text-primary)]">
+                  {formatVnd(p.price)}
+                </p>
               </div>
-            </div>
-          )}
+            ))}
+          </div>
 
           {data && data.top_sources.length > 0 && (
             <div className="space-y-1.5">
