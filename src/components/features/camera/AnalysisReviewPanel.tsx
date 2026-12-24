@@ -4,6 +4,7 @@ import { useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
+  LifeBuoy,
   Loader2,
   PenLine,
   RotateCcw,
@@ -126,15 +127,30 @@ export function AnalysisReviewPanel({
           </div>
         </div>
 
-        <div className="flex gap-2">
-          <ActionButton fullWidth onClick={onRetry}>
-            <RotateCcw className="h-4 w-4" />
-            Thử lại ảnh
-          </ActionButton>
-          <ActionButton variant="surface" onClick={onDiscard}>
-            <Trash2 className="h-4 w-4 text-[var(--status-sold)]" />
-            Hủy bỏ
-          </ActionButton>
+        <div className="space-y-2">
+          <div className="grid grid-cols-2 gap-2">
+            <ActionButton fullWidth onClick={onRetry}>
+              <RotateCcw className="h-4 w-4" />
+              Thử lại
+            </ActionButton>
+            <ActionButton variant="surface" fullWidth onClick={onDiscard}>
+              <Trash2 className="h-4 w-4 text-[var(--status-sold)]" />
+              Hủy bỏ
+            </ActionButton>
+          </div>
+          <a
+            href={`mailto:hashdotlee@gmail.com?subject=${encodeURIComponent(
+              '[2ndnet] Báo lỗi phân tích AI'
+            )}&body=${encodeURIComponent(
+              `Thời gian: ${new Date().toLocaleString('vi-VN')}\nChi tiết lỗi:\n${
+                errorMessage || 'Không rõ lỗi'
+              }`
+            )}`}
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 text-[var(--text-sm)] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+          >
+            <LifeBuoy className="h-4 w-4" />
+            Gửi hỗ trợ
+          </a>
         </div>
       </div>
     );
@@ -235,8 +251,8 @@ export function AnalysisReviewPanel({
             <p className="text-[var(--text-xs)] text-[var(--status-sold)]">{errorMessage}</p>
           )}
 
-          <div className="flex gap-2 pt-1">
-            <ActionButton variant="surface" onClick={onDiscard} disabled={publishing}>
+          <div className="grid grid-cols-2 gap-2 pt-1">
+            <ActionButton variant="surface" fullWidth onClick={onDiscard} disabled={publishing}>
               <Trash2 className="h-4 w-4 text-[var(--status-sold)]" />
               Hủy bỏ
             </ActionButton>
