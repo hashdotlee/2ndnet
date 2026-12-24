@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { ActionButton, StatusPill } from '@/components/ui';
 import { DynamicAttributeFields } from '@/components/features/inventory/DynamicAttributeFields';
+import { PriceTrendMiniChart } from './PriceTrendMiniChart';
 import type { AttributeDefinition, RecommendedShot } from '@/schemas/category.schema';
 
 export interface LocalDraft {
@@ -198,21 +199,35 @@ export function AnalysisReviewPanel({
             />
           </label>
 
-          <div className="grid grid-cols-2 gap-2">
+          <div className="space-y-2">
             <label className="block space-y-1">
-              <span className="text-[var(--text-xs)] text-[var(--text-secondary)]">Giá bán (VNĐ)</span>
-              <input
-                type="number"
-                value={draft.listed_price ?? ''}
-                onChange={(e) =>
-                  onDraftChange({
-                    ...draft,
-                    listed_price: e.target.value ? Number(e.target.value) : null,
-                  })
-                }
-                className="min-h-[44px] w-full rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 text-[var(--text-base)] text-[var(--text-primary)]"
-              />
+              <span className="text-[var(--text-xs)] text-[var(--text-secondary)]">
+                Giá bán (VNĐ) · Xu hướng thị trường
+              </span>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  value={draft.listed_price ?? ''}
+                  onChange={(e) =>
+                    onDraftChange({
+                      ...draft,
+                      listed_price: e.target.value ? Number(e.target.value) : null,
+                    })
+                  }
+                  className="min-h-[44px] min-w-0 flex-1 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 text-[var(--text-base)] text-[var(--text-primary)]"
+                />
+                <PriceTrendMiniChart
+                  title={draft.title}
+                  brand={draft.brand}
+                  conditionPercent={draft.condition_percent}
+                  currentPrice={draft.listed_price}
+                  onApplySuggestedPrice={(price) =>
+                    onDraftChange({ ...draft, listed_price: price })
+                  }
+                />
+              </div>
             </label>
+
             <label className="block space-y-1">
               <span className="text-[var(--text-xs)] text-[var(--text-secondary)]">Độ mới (%)</span>
               <input

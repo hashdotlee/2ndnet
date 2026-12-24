@@ -5,6 +5,7 @@ export const APP_CONFIG = {
     model: 'gemini-3.5-flash-lite',
     maxAnalyzeOutputTokens: 1024,
     maxReplyOutputTokens: 256,
+    maxPriceResearchOutputTokens: 512,
   },
   tax: {
     annualExemptThresholdVnd: 200_000_000,
