@@ -16,6 +16,7 @@ import { SettingsMenuButton } from '@/components/features/settings/SettingsMenuB
 
 interface FinanceDashboardProps {
   displayName: string;
+  isAdmin?: boolean;
   username: string;
   zaloPhone: string;
   messengerLink: string;
@@ -27,6 +28,7 @@ interface FinanceDashboardProps {
 
 export function FinanceDashboard({
   displayName,
+  isAdmin = false,
   username,
   zaloPhone,
   messengerLink,
@@ -55,6 +57,7 @@ export function FinanceDashboard({
         <div className="flex items-center gap-1">
           <SettingsMenuButton
             isAuthenticated
+            isAdmin={isAdmin}
             username={username}
             zaloPhone={zaloPhone}
             messengerLink={messengerLink}

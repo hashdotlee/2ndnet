@@ -11,6 +11,7 @@ import { ShopSettingsCard } from '@/components/features/dashboard/ShopSettingsCa
 
 interface SettingsMenuButtonProps {
   isAuthenticated: boolean;
+  isAdmin?: boolean;
   username?: string | null;
   zaloPhone?: string | null;
   messengerLink?: string | null;
@@ -18,6 +19,7 @@ interface SettingsMenuButtonProps {
 
 export function SettingsMenuButton({
   isAuthenticated,
+  isAdmin = false,
   username,
   zaloPhone,
   messengerLink,
@@ -80,23 +82,25 @@ export function SettingsMenuButton({
             </button>
           </div>
 
-          <div className="grid grid-cols-2 gap-2">
+          <div className={isAdmin ? 'grid grid-cols-2 gap-2' : 'block'}>
             <Link
               href="/pricing"
               onClick={() => setOpen(false)}
-              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--radius-md)] bg-[var(--accent-primary)] px-3 text-[14px] font-semibold text-white"
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--radius-md)] bg-[var(--accent-primary)] px-3 text-[14px] font-semibold text-white"
             >
               <Crown className="h-4 w-4" />
               Gói &amp; Coupon
             </Link>
-            <Link
-              href="/admin"
-              onClick={() => setOpen(false)}
-              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 text-[14px] font-semibold text-white"
-            >
-              <ShieldCheck className="h-4 w-4 text-[var(--accent-primary)]" />
-              Admin
-            </Link>
+            {isAdmin && (
+              <Link
+                href="/admin"
+                onClick={() => setOpen(false)}
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 text-[14px] font-semibold text-white"
+              >
+                <ShieldCheck className="h-4 w-4 text-[var(--accent-primary)]" />
+                Admin
+              </Link>
+            )}
           </div>
 
           {isAuthenticated && username !== undefined && (

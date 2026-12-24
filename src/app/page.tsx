@@ -5,6 +5,7 @@ import {
 } from '@/components/features/home/SellerHomeFeed';
 import { isSupabaseConfigured } from '@/config/env';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { isAdminUser } from '@/services/plans';
 
 export default async function HomePage() {
   const configured = isSupabaseConfigured();
@@ -39,6 +40,7 @@ export default async function HomePage() {
     <AppViewport>
       <SellerHomeFeed
         userId={user?.id ?? null}
+        isAdmin={isAdminUser(user?.email)}
         username={username}
         displayName={displayName}
         products={products}

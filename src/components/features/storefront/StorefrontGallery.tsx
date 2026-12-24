@@ -76,7 +76,7 @@ export function StorefrontGallery({
                   : 'bg-[var(--bg-elevated)] text-white'
               }`}
             >
-              Chỉ còn hàng
+              Còn hàng
             </button>
             <InfoTrigger
               title="Thông tin & Miễn trừ trách nhiệm"

@@ -29,6 +29,7 @@ export interface HomeProductCard {
 
 interface SellerHomeFeedProps {
   userId: string | null;
+  isAdmin?: boolean;
   username: string | null;
   displayName: string | null;
   products: HomeProductCard[];
@@ -41,6 +42,7 @@ function formatVnd(amount: number | null): string {
 
 export function SellerHomeFeed({
   userId,
+  isAdmin = false,
   username,
   displayName,
   products: initialProducts,
@@ -86,7 +88,11 @@ export function SellerHomeFeed({
               {copiedShop ? <Check className="h-4 w-4 text-[var(--accent-primary)]" /> : <Share2 className="h-4 w-4" />}
             </button>
           )}
-          <SettingsMenuButton isAuthenticated={Boolean(userId)} username={username} />
+          <SettingsMenuButton
+            isAuthenticated={Boolean(userId)}
+            isAdmin={isAdmin}
+            username={username}
+          />
           <InfoTrigger
             title="Thông tin & Pháp lý"
             content={

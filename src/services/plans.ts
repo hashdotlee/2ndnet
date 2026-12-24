@@ -15,11 +15,7 @@ export function resolveEffectivePlan(
   return PLANS[normalized];
 }
 
-export function isAdminUser(
-  email: string | null | undefined,
-  isAdminFlag?: boolean | null
-): boolean {
-  if (isAdminFlag) return true;
+export function isAdminUser(email: string | null | undefined): boolean {
   if (!email) return false;
   return (ADMIN_EMAILS as readonly string[]).includes(email.toLowerCase());
 }

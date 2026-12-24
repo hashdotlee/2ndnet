@@ -2,6 +2,7 @@ import { AppViewport } from '@/components/ui';
 import { CameraWorkspace } from '@/components/features/camera/CameraWorkspace';
 import { isSupabaseConfigured } from '@/config/env';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { isAdminUser } from '@/services/plans';
 
 export default async function CapturePage() {
   const configured = isSupabaseConfigured();
@@ -22,6 +23,7 @@ export default async function CapturePage() {
     <AppViewport className="h-[100dvh] overflow-hidden p-3">
       <CameraWorkspace
         userId={user?.id ?? null}
+        isAdmin={isAdminUser(user?.email)}
         username={username}
         supabaseConfigured={configured}
       />
