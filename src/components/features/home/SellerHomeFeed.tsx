@@ -2,9 +2,10 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Plus, Share2, Check } from 'lucide-react';
+import { Plus, Printer, Share2, Check } from 'lucide-react';
 import { APP_CONFIG } from '@/config/app.config';
 import type { PlanId } from '@/config/plans.config';
+import { openPrintableBatchTags } from '@/lib/print-tag';
 import {
   BottomNav,
   InfoTrigger,
@@ -65,6 +66,22 @@ export function SellerHomeFeed({
     window.setTimeout(() => setCopiedShop(false), 1800);
   }
 
+  function handleBatchPrint() {
+    const available = products.filter(
+      (p) => p.queue_status === 'ready' && p.sale_status === 'available'
+    );
+    if (available.length === 0) return;
+    openPrintableBatchTags(
+      available.map((p) => ({
+        id: p.id,
+        title: p.title,
+        listed_price: p.listed_price,
+        condition_percent: p.condition_percent,
+        shopName: displayName ?? (username ? `@${username}` : APP_CONFIG.name),
+      }))
+    );
+  }
+
   return (
     <div className="flex min-h-[100dvh] flex-col pb-20">
       <QueueNotificationToast notification={latestReady} onDismiss={dismissReady} />
@@ -74,6 +91,16 @@ export function SellerHomeFeed({
           <h1 className="truncate text-[var(--text-lg)] font-bold tracking-tight">
             {displayName ?? APP_CONFIG.name}
           </h1>
+          {products.some((p) => p.queue_status === 'ready' && p.sale_status === 'available') && (
+            <button
+              type="button"
+              onClick={handleBatchPrint}
+              aria-label="In hàng loạt phiếu tem cho các sản phẩm đang bán"
+              className="flex h-[var(--touch-target)] w-[var(--touch-target)] items-center justify-center rounded-full bg-[var(--bg-elevated)] text-white active:scale-95"
+            >
+              <Printer className="h-4 w-4" />
+            </button>
+          )}
           {username && (
             <p className="truncate text-[var(--text-xs)] text-[var(--text-secondary)]">
               @{username}
@@ -83,6 +110,16 @@ export function SellerHomeFeed({
 
         <div className="flex items-center gap-1">
           {pendingCount > 0 && <StatusPill status="processing" />}
+          {products.some((p) => p.queue_status === 'ready' && p.sale_status === 'available') && (
+            <button
+              type="button"
+              onClick={handleBatchPrint}
+              aria-label="In hàng loạt phiếu tem cho các sản phẩm đang bán"
+              className="flex h-[var(--touch-target)] w-[var(--touch-target)] items-center justify-center rounded-full bg-[var(--bg-elevated)] text-white active:scale-95"
+            >
+              <Printer className="h-4 w-4" />
+            </button>
+          )}
           {username && (
             <button
               type="button"
