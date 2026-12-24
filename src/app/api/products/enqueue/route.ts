@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { inngest } from '@/lib/inngest';
+import { checkDailyAiQuota } from '@/lib/rate-limit';
 import { UI_CONFIG } from '@/config/ui.config';
 
 export async function POST(request: Request) {
@@ -12,6 +13,14 @@ export async function POST(request: Request) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) {
     return NextResponse.json({ ok: false, message: 'Vui lòng đăng nhập trước.' }, { status: 401 });
+  }
+
+  const quota = await checkDailyAiQuota(supabase, user.id);
+  if (!quota.allowed) {
+    return NextResponse.json(
+      { ok: false, message: `Bạn đã dùng hết ${quota.limit} lượt phân tích AI hôm nay.` },
+      { status: 429 }
+    );
   }
 
   const formData = await request.formData();
