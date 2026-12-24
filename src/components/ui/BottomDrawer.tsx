@@ -26,7 +26,7 @@ export function BottomDrawer({ open, onClose, title, children }: BottomDrawerPro
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[100] flex items-end justify-center bg-black/65 backdrop-blur-xs"
+      className="fixed inset-0 z-[100] flex items-end justify-center bg-black/70"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
