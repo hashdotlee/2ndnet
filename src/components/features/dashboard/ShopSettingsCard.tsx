@@ -1,8 +1,9 @@
 'use client';
 
-import { useState } from 'react';
-import { Check, Link2 } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Check, ImagePlus, Link2, Trash2 } from 'lucide-react';
 import { ActionButton } from '@/components/ui';
+import { compressImageToWebP } from '@/lib/image-compressor';
 
 const PRESET_COLORS = [
   '#10b981',
@@ -28,14 +29,36 @@ export function ShopSettingsCard({
   initialAccentColor = '#10b981',
   initialBannerUrl = '',
 }: ShopSettingsCardProps) {
+  const bannerInputRef = useRef<HTMLInputElement | null>(null);
   const [username, setUsername] = useState(initialUsername);
   const [zaloPhone, setZaloPhone] = useState(initialZaloPhone);
   const [messengerLink, setMessengerLink] = useState(initialMessengerLink);
   const [accentColor, setAccentColor] = useState(initialAccentColor);
   const [bannerUrl, setBannerUrl] = useState(initialBannerUrl);
+  const [uploadingBanner, setUploadingBanner] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  async function handleBannerUpload(file: File) {
+    setUploadingBanner(true);
+    setError(null);
+    try {
+      const compressed = await compressImageToWebP(file);
+      const fd = new FormData();
+      fd.append('banner', compressed);
+      const res = await fetch('/api/profile/banner', { method: 'POST', body: fd });
+      const json = (await res.json()) as { ok: boolean; bannerUrl?: string; message?: string };
+      if (!res.ok || !json.ok || !json.bannerUrl) {
+        throw new Error(json.message ?? 'Tải ảnh nền thất bại.');
+      }
+      setBannerUrl(json.bannerUrl);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Lỗi tải ảnh nền.');
+    } finally {
+      setUploadingBanner(false);
+    }
+  }
 
   async function handleSave() {
     setSaving(true);
@@ -134,18 +157,45 @@ export function ShopSettingsCard({
         </div>
       </div>
 
-      <label className="block space-y-1">
+      <div className="space-y-1.5">
         <span className="text-[var(--text-xs)] text-[var(--text-secondary)]">
-          Link ảnh nền / ảnh bìa shop
+          Ảnh nền / Ảnh bìa shop
         </span>
+        {bannerUrl && (
+          <div className="relative h-20 w-full overflow-hidden rounded-[var(--radius-sm)] border border-[var(--border-subtle)]">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={bannerUrl} alt="Ảnh bìa shop" className="h-full w-full object-cover" />
+            <button
+              type="button"
+              onClick={() => setBannerUrl('')}
+              aria-label="Xóa ảnh nền"
+              className="absolute top-1.5 right-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-black/75 text-white"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
         <input
-          type="url"
-          value={bannerUrl}
-          onChange={(e) => setBannerUrl(e.target.value)}
-          placeholder="https://..."
-          className="min-h-[44px] w-full rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 text-[14px] text-[var(--text-primary)]"
+          ref={bannerInputRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) void handleBannerUpload(file);
+            e.target.value = '';
+          }}
         />
-      </label>
+        <ActionButton
+          variant="surface"
+          fullWidth
+          disabled={uploadingBanner}
+          onClick={() => bannerInputRef.current?.click()}
+        >
+          <ImagePlus className="h-4 w-4 text-[var(--accent-primary)]" />
+          {uploadingBanner ? 'Đang tải ảnh lên...' : 'Tải ảnh nền từ máy'}
+        </ActionButton>
+      </div>
 
       {error && <p className="text-[var(--text-xs)] text-[var(--status-sold)]">{error}</p>}
 
