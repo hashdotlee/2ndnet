@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { LogIn, X } from 'lucide-react';
 import { APP_CONFIG } from '@/config/app.config';
+import { PLANS, type PlanId } from '@/config/plans.config';
 import { ActionButton, InfoTrigger, StatusPill } from '@/components/ui';
 import { useWebSearchSetting } from '@/hooks/useWebSearchSetting';
 import { SettingsMenuButton } from '@/components/features/settings/SettingsMenuButton';
@@ -16,6 +17,7 @@ import { AnalysisReviewPanel, type LocalDraft } from './AnalysisReviewPanel';
 interface CameraWorkspaceProps {
   userId: string | null;
   isAdmin?: boolean;
+  planId?: PlanId;
   username: string | null;
   supabaseConfigured: boolean;
 }
@@ -61,8 +63,11 @@ const EMPTY_MANUAL_DRAFT: LocalDraft = {
 export function CameraWorkspace({
   userId,
   isAdmin = false,
+  planId = 'free',
   supabaseConfigured,
 }: CameraWorkspaceProps) {
+  const canWebSearch = PLANS[planId].webSearchAi;
+  const canPriceChart = PLANS[planId].priceChart;
   const router = useRouter();
   const splitRef = useRef<HTMLDivElement | null>(null);
   const [topPercent, setTopPercent] = useState(26);
@@ -92,7 +97,7 @@ export function CameraWorkspace({
     setTopPercent(48);
 
     const fd = new FormData();
-    fd.append('webSearch', String(webSearchEnabled));
+    fd.append('webSearch', String(canWebSearch && webSearchEnabled));
     files.forEach((f) => fd.append('images', f));
 
     try {
@@ -225,7 +230,11 @@ export function CameraWorkspace({
                     : 'queued'
             }
           />
-          <SettingsMenuButton isAuthenticated={Boolean(userId)} isAdmin={isAdmin} />
+          <SettingsMenuButton
+            isAuthenticated={Boolean(userId)}
+            isAdmin={isAdmin}
+            planId={planId}
+          />
           <InfoTrigger
             title="Cơ chế tiết kiệm tài nguyên"
             content={
@@ -247,6 +256,7 @@ export function CameraWorkspace({
             definitions={definitions}
             errorMessage={errorMessage}
             publishing={publishing}
+            canUsePriceChart={canPriceChart}
             onDraftChange={setDraft}
             onRetry={() => void runAnalyze(pendingFiles)}
             onManualMode={() => {

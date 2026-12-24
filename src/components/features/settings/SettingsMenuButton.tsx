@@ -3,8 +3,9 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Crown, Globe, Link2, LogOut, Settings, ShieldCheck } from 'lucide-react';
+import { Crown, Globe, Link2, Lock, LogOut, Settings, ShieldCheck } from 'lucide-react';
 import { ActionButton, BottomDrawer } from '@/components/ui';
+import { PLANS, type PlanId } from '@/config/plans.config';
 import { useWebSearchSetting } from '@/hooks/useWebSearchSetting';
 import { useIncludeLinkSetting } from '@/hooks/useIncludeLinkSetting';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -13,6 +14,7 @@ import { ShopSettingsCard } from '@/components/features/dashboard/ShopSettingsCa
 interface SettingsMenuButtonProps {
   isAuthenticated: boolean;
   isAdmin?: boolean;
+  planId?: PlanId;
   username?: string | null;
   zaloPhone?: string | null;
   messengerLink?: string | null;
@@ -21,10 +23,12 @@ interface SettingsMenuButtonProps {
 export function SettingsMenuButton({
   isAuthenticated,
   isAdmin = false,
+  planId = 'free',
   username,
   zaloPhone,
   messengerLink,
 }: SettingsMenuButtonProps) {
+  const canWebSearch = PLANS[planId].webSearchAi;
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -57,31 +61,48 @@ export function SettingsMenuButton({
 
       <BottomDrawer open={open} onClose={() => setOpen(false)} title="Cài đặt">
         <div className="max-h-[75dvh] space-y-3 overflow-y-auto pr-1">
-          <div className="flex items-center justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3">
+          <div
+            className={`flex items-center justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 ${
+              canWebSearch ? '' : 'opacity-65'
+            }`}
+          >
             <div className="min-w-0">
               <p className="flex items-center gap-1.5 text-[14px] font-semibold text-white">
                 <Globe className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
                 Tìm kiếm Web khi phân tích AI
               </p>
               <p className="text-[12px] text-[var(--text-secondary)]">
-                Tra Google xác thực model &amp; thông số mới nhất
+                {canWebSearch
+                  ? 'Tra Google xác thực model & thông số mới nhất'
+                  : 'Cần gói Cá nhân trở lên để mở khóa'}
               </p>
             </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={webSearchEnabled}
-              onClick={() => toggleWebSearch()}
-              className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
-                webSearchEnabled ? 'bg-[var(--accent-primary)]' : 'bg-white/20'
-              }`}
-            >
-              <span
-                className={`inline-block h-5 w-5 rounded-full bg-white transition-transform ${
-                  webSearchEnabled ? 'translate-x-6' : 'translate-x-1'
+            {canWebSearch ? (
+              <button
+                type="button"
+                role="switch"
+                aria-checked={webSearchEnabled}
+                onClick={() => toggleWebSearch()}
+                className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
+                  webSearchEnabled ? 'bg-[var(--accent-primary)]' : 'bg-white/20'
                 }`}
-              />
-            </button>
+              >
+                <span
+                  className={`inline-block h-5 w-5 rounded-full bg-white transition-transform ${
+                    webSearchEnabled ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            ) : (
+              <Link
+                href="/pricing"
+                onClick={() => setOpen(false)}
+                className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-[var(--bg-surface)] px-2.5 text-[12px] font-semibold text-[var(--accent-primary)]"
+              >
+                <Lock className="h-3.5 w-3.5" />
+                Nâng cấp
+              </Link>
+            )}
           </div>
 
           <div className="flex items-center justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3">

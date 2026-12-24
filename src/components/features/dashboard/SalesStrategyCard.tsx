@@ -1,13 +1,14 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { ExternalLink, Loader2, Sparkles } from 'lucide-react';
+import Link from 'next/link';
+import { ExternalLink, Loader2, Lock, Sparkles } from 'lucide-react';
 import { ActionButton } from '@/components/ui';
 import type { SalesStrategyResult } from '@/services/sales-strategy';
 
 const CACHE_KEY = `2ndnet-strategy-${new Date().toISOString().slice(0, 10)}`;
 
-export function SalesStrategyCard() {
+export function SalesStrategyCard({ canUseStrategy = true }: { canUseStrategy?: boolean }) {
   const [strategy, setStrategy] = useState<SalesStrategyResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -56,11 +57,22 @@ export function SalesStrategyCard() {
         )}
       </div>
 
-      {!strategy && !loading && (
-        <ActionButton variant="surface" fullWidth onClick={() => void fetchStrategy()}>
-          <Sparkles className="h-4 w-4 text-[var(--accent-primary)]" />
-          Gợi ý mặt hàng bán chạy hôm nay
-        </ActionButton>
+      {!canUseStrategy ? (
+        <Link
+          href="/pricing"
+          className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 text-[14px] font-semibold text-white opacity-80"
+        >
+          <Lock className="h-4 w-4 text-[var(--accent-primary)]" />
+          Mở khóa với gói Shop Pro
+        </Link>
+      ) : (
+        !strategy &&
+        !loading && (
+          <ActionButton variant="surface" fullWidth onClick={() => void fetchStrategy()}>
+            <Sparkles className="h-4 w-4 text-[var(--accent-primary)]" />
+            Gợi ý mặt hàng bán chạy hôm nay
+          </ActionButton>
+        )
       )}
 
       {loading && (

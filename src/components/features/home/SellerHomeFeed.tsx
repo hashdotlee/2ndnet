@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { Plus, Share2, Check } from 'lucide-react';
 import { APP_CONFIG } from '@/config/app.config';
+import type { PlanId } from '@/config/plans.config';
 import {
   BottomNav,
   InfoTrigger,
@@ -30,6 +31,7 @@ export interface HomeProductCard {
 interface SellerHomeFeedProps {
   userId: string | null;
   isAdmin?: boolean;
+  planId?: PlanId;
   username: string | null;
   displayName: string | null;
   products: HomeProductCard[];
@@ -43,6 +45,7 @@ function formatVnd(amount: number | null): string {
 export function SellerHomeFeed({
   userId,
   isAdmin = false,
+  planId = 'free',
   username,
   displayName,
   products: initialProducts,
@@ -91,6 +94,7 @@ export function SellerHomeFeed({
           <SettingsMenuButton
             isAuthenticated={Boolean(userId)}
             isAdmin={isAdmin}
+            planId={planId}
             username={username}
           />
           <InfoTrigger

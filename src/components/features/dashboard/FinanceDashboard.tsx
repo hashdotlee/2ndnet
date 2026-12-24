@@ -3,6 +3,7 @@
 import { Download } from 'lucide-react';
 import { ActionButton, BottomNav, InfoTrigger, LegalComplianceInfo } from '@/components/ui';
 import { APP_CONFIG } from '@/config/app.config';
+import { PLANS, type PlanId } from '@/config/plans.config';
 import { formatVnd } from '@/lib/links';
 import {
   buildFinanceCsv,
@@ -17,6 +18,7 @@ import { SettingsMenuButton } from '@/components/features/settings/SettingsMenuB
 interface FinanceDashboardProps {
   displayName: string;
   isAdmin?: boolean;
+  planId?: PlanId;
   username: string;
   zaloPhone: string;
   messengerLink: string;
@@ -29,6 +31,7 @@ interface FinanceDashboardProps {
 export function FinanceDashboard({
   displayName,
   isAdmin = false,
+  planId = 'free',
   username,
   zaloPhone,
   messengerLink,
@@ -58,6 +61,7 @@ export function FinanceDashboard({
           <SettingsMenuButton
             isAuthenticated
             isAdmin={isAdmin}
+            planId={planId}
             username={username}
             zaloPhone={zaloPhone}
             messengerLink={messengerLink}
@@ -119,7 +123,7 @@ export function FinanceDashboard({
           nextDayForecastVnd={nextDayForecastVnd}
         />
 
-        <SalesStrategyCard />
+        <SalesStrategyCard canUseStrategy={PLANS[planId].salesStrategy} />
 
         <div className="space-y-2 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
           <div className="flex items-center justify-between text-[var(--text-sm)]">

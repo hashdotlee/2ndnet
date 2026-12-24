@@ -5,7 +5,8 @@ import {
 } from '@/components/features/home/SellerHomeFeed';
 import { isSupabaseConfigured } from '@/config/env';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
-import { isAdminUser } from '@/services/plans';
+import { getEffectiveUserPlan, isAdminUser } from '@/services/plans';
+import type { PlanId } from '@/config/plans.config';
 
 export default async function HomePage() {
   const configured = isSupabaseConfigured();
@@ -14,10 +15,11 @@ export default async function HomePage() {
 
   let username: string | null = null;
   let displayName: string | null = null;
+  let planId: PlanId = 'free';
   let products: HomeProductCard[] = [];
 
   if (supabase && user) {
-    const [{ data: profile }, { data: rows }] = await Promise.all([
+    const [{ data: profile }, { data: rows }, effectivePlan] = await Promise.all([
       supabase
         .from('profiles')
         .select('username, display_name')
@@ -29,10 +31,12 @@ export default async function HomePage() {
         .eq('seller_id', user.id)
         .order('created_at', { ascending: false })
         .limit(40),
+      getEffectiveUserPlan(supabase, user.id),
     ]);
 
     username = (profile as { username?: string } | null)?.username ?? null;
     displayName = (profile as { display_name?: string } | null)?.display_name ?? null;
+    planId = effectivePlan.id;
     products = (rows ?? []) as HomeProductCard[];
   }
 
@@ -41,6 +45,7 @@ export default async function HomePage() {
       <SellerHomeFeed
         userId={user?.id ?? null}
         isAdmin={isAdminUser(user?.email)}
+        planId={planId}
         username={username}
         displayName={displayName}
         products={products}

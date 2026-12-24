@@ -37,6 +37,7 @@ interface AnalysisReviewPanelProps {
   definitions: AttributeDefinition[];
   errorMessage: string | null;
   publishing: boolean;
+  canUsePriceChart?: boolean;
   onDraftChange: (next: LocalDraft) => void;
   onRetry: () => void;
   onManualMode: () => void;
@@ -51,6 +52,7 @@ export function AnalysisReviewPanel({
   definitions,
   errorMessage,
   publishing,
+  canUsePriceChart = true,
   onDraftChange,
   onRetry,
   onManualMode,
@@ -222,6 +224,7 @@ export function AnalysisReviewPanel({
                   brand={draft.brand}
                   conditionPercent={draft.condition_percent}
                   currentPrice={draft.listed_price}
+                  canUsePriceChart={canUsePriceChart}
                   onApplySuggestedPrice={(price) =>
                     onDraftChange({ ...draft, listed_price: price })
                   }
