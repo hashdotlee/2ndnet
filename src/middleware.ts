@@ -4,6 +4,14 @@ import { createServerClient, type CookieOptions } from '@supabase/ssr';
 type CookieToSet = { name: string; value: string; options: CookieOptions };
 
 export async function middleware(request: NextRequest) {
+  // If Supabase OAuth falls back to Site URL (/?code=...), forward to /auth/callback
+  const oauthCode = request.nextUrl.searchParams.get('code');
+  if (request.nextUrl.pathname === '/' && oauthCode) {
+    const callbackUrl = request.nextUrl.clone();
+    callbackUrl.pathname = '/auth/callback';
+    return NextResponse.redirect(callbackUrl);
+  }
+
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
