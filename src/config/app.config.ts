@@ -3,6 +3,7 @@ export const APP_CONFIG = {
   tagline: 'Chụp ảnh · Lên kệ · Chốt đơn',
   ai: {
     model: 'gemini-3.5-flash-lite',
+    defaultEnableWebSearch: true,
     maxAnalyzeOutputTokens: 1024,
     maxReplyOutputTokens: 256,
     maxPriceResearchOutputTokens: 640,

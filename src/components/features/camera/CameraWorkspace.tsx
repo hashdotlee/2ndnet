@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { LogIn, X } from 'lucide-react';
+import { Globe, LogIn, X } from 'lucide-react';
 import { APP_CONFIG } from '@/config/app.config';
 import { ActionButton, InfoTrigger, StatusPill } from '@/components/ui';
 import type { AttributeDefinition } from '@/schemas/category.schema';
@@ -59,6 +59,9 @@ export function CameraWorkspace({ userId, supabaseConfigured }: CameraWorkspaceP
   const router = useRouter();
   const splitRef = useRef<HTMLDivElement | null>(null);
   const [topPercent, setTopPercent] = useState(26);
+  const [webSearchEnabled, setWebSearchEnabled] = useState<boolean>(
+    APP_CONFIG.ai.defaultEnableWebSearch
+  );
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [status, setStatus] = useState<'idle' | 'analyzing' | 'ready' | 'failed'>('idle');
   const [draft, setDraft] = useState<LocalDraft | null>(null);
@@ -84,6 +87,7 @@ export function CameraWorkspace({ userId, supabaseConfigured }: CameraWorkspaceP
     setTopPercent(48);
 
     const fd = new FormData();
+    fd.append('webSearch', String(webSearchEnabled));
     files.forEach((f) => fd.append('images', f));
 
     try {
@@ -204,7 +208,21 @@ export function CameraWorkspace({ userId, supabaseConfigured }: CameraWorkspaceP
           </Link>
           <span className="text-[var(--text-lg)] font-bold tracking-tight">{APP_CONFIG.name}</span>
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={webSearchEnabled}
+            onClick={() => setWebSearchEnabled((v) => !v)}
+            className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[12px] font-semibold transition-colors ${
+              webSearchEnabled
+                ? 'bg-[var(--accent-primary)] text-white'
+                : 'border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-white'
+            }`}
+          >
+            <Globe className="h-3.5 w-3.5" />
+            Web {webSearchEnabled ? 'ON' : 'OFF'}
+          </button>
           <StatusPill
             status={
               status === 'analyzing'

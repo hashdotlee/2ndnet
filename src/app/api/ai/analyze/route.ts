@@ -41,7 +41,11 @@ export async function POST(request: Request) {
       }))
     );
 
-    const { analysis, definitions } = await analyzeProductImagesWithSchema(inlineImages);
+    const enableWebSearch = formData.get('webSearch') === 'true';
+    const { analysis, definitions } = await analyzeProductImagesWithSchema(
+      inlineImages,
+      enableWebSearch
+    );
     return NextResponse.json({ ok: true, analysis, definitions });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Lỗi phân tích ảnh từ Gemini.';
