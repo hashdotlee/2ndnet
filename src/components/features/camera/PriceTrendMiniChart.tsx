@@ -217,7 +217,7 @@ export function PriceTrendMiniChart({
                   onApplySuggestedPrice(data.suggested_price);
                   setDrawerOpen(false);
                 }}
-                className="min-h-[40px] whitespace-nowrap rounded-[var(--radius-sm)] bg-[var(--accent-primary)] px-3 text-[var(--text-xs)] font-semibold text-[var(--accent-foreground)]"
+                className="min-h-[40px] whitespace-nowrap rounded-[var(--radius-sm)] bg-[var(--accent-primary)] px-3 text-[13px] font-semibold text-white"
               >
                 Áp dụng giá này
               </button>

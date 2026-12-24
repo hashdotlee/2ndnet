@@ -95,10 +95,10 @@ export function StorefrontGallery({
             <button
               type="button"
               onClick={() => setSelectedCategory('all')}
-              className={`shrink-0 rounded-full px-3 py-1.5 text-[var(--text-xs)] font-semibold ${
+              className={`shrink-0 rounded-full px-3 py-1.5 text-[13px] font-semibold ${
                 selectedCategory === 'all'
-                  ? 'bg-[var(--text-primary)] text-[var(--bg-canvas)]'
-                  : 'bg-[var(--bg-elevated)] text-white/90'
+                  ? 'bg-[var(--accent-primary)] text-white'
+                  : 'bg-[var(--bg-elevated)] text-white'
               }`}
             >
               Tất cả
@@ -108,10 +108,10 @@ export function StorefrontGallery({
                 key={slug}
                 type="button"
                 onClick={() => setSelectedCategory(slug)}
-                className={`shrink-0 rounded-full px-3 py-1.5 text-[var(--text-xs)] font-semibold ${
+                className={`shrink-0 rounded-full px-3 py-1.5 text-[13px] font-semibold ${
                   selectedCategory === slug
-                    ? 'bg-[var(--text-primary)] text-[var(--bg-canvas)]'
-                    : 'bg-[var(--bg-elevated)] text-white/90'
+                    ? 'bg-[var(--accent-primary)] text-white'
+                    : 'bg-[var(--bg-elevated)] text-white'
                 }`}
               >
                 {categoryNames[slug] ?? slug}

@@ -60,7 +60,7 @@ export function QueueNotificationToast({
         <button
           type="button"
           onClick={() => void handleCopy()}
-          className="inline-flex h-[var(--touch-target)] items-center gap-1.5 rounded-[var(--radius-sm)] bg-[var(--accent-primary)] px-3 text-[var(--text-sm)] font-semibold text-[var(--accent-foreground)] active:scale-95"
+          className="inline-flex h-[var(--touch-target)] items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-sm)] bg-[var(--accent-primary)] px-3 text-[14px] font-semibold text-white active:scale-95"
         >
           {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
           {copied ? 'Đã copy' : 'Link'}
