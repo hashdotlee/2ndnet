@@ -285,14 +285,17 @@ export function DynamicProductEditor({
                 </span>
                 <input
                   type="number"
-                  value={product.sold_price ?? product.listed_price ?? ''}
+                  value={product.sold_price ?? ''}
+                  placeholder={
+                    product.listed_price !== null ? String(product.listed_price) : 'Nhập giá chốt'
+                  }
                   onChange={(e) =>
                     setProduct({
                       ...product,
-                      sold_price: e.target.value ? Number(e.target.value) : null,
+                      sold_price: e.target.value === '' ? null : Number(e.target.value),
                     })
                   }
-                  className="min-h-[44px] w-full rounded-[var(--radius-sm)] border border-[var(--accent-primary)] bg-[var(--bg-elevated)] px-3 text-[var(--text-base)] font-semibold text-[var(--text-primary)]"
+                  className="min-h-[44px] w-full rounded-[var(--radius-sm)] border border-[var(--accent-primary)] bg-[var(--bg-elevated)] px-3 text-[var(--text-base)] font-semibold text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
                 />
               </label>
             )}
