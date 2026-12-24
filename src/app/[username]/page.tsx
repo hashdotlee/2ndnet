@@ -1,0 +1,108 @@
+import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+import { APP_CONFIG } from '@/config/app.config';
+import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { formatVnd } from '@/lib/links';
+import { StorefrontGallery } from '@/components/features/storefront/StorefrontGallery';
+import type {
+  PublicProduct,
+  PublicSeller,
+} from '@/components/features/storefront/ShortsReelsFeed';
+import type { AttributeDefinition } from '@/schemas/category.schema';
+
+interface PageProps {
+  params: Promise<{ username: string }>;
+  searchParams: Promise<{ item?: string }>;
+}
+
+async function loadStorefront(username: string) {
+  const supabase = await createSupabaseServerClient();
+  if (!supabase) return null;
+
+  const { data: seller } = await supabase
+    .from('profiles')
+    .select('id, username, display_name, zalo_phone, messenger_link')
+    .eq('username', username)
+    .single();
+
+  if (!seller) return null;
+
+  const [{ data: products }, { data: schemas }] = await Promise.all([
+    supabase
+      .from('products')
+      .select(
+        'id, category_slug, title, brand, condition_percent, condition_notes, listed_price, sale_status, ai_caption, images, attributes'
+      )
+      .eq('seller_id', seller.id)
+      .eq('queue_status', 'ready')
+      .order('created_at', { ascending: false })
+      .limit(100),
+    supabase.from('category_schemas').select('slug, display_name, attribute_definitions'),
+  ]);
+
+  const categoryNames: Record<string, string> = {};
+  const schemaLabels: Record<string, AttributeDefinition[]> = {};
+  (schemas ?? []).forEach((s) => {
+    const row = s as {
+      slug: string;
+      display_name: string;
+      attribute_definitions: AttributeDefinition[];
+    };
+    categoryNames[row.slug] = row.display_name;
+    schemaLabels[row.slug] = row.attribute_definitions ?? [];
+  });
+
+  return {
+    seller: seller as PublicSeller,
+    products: (products ?? []) as PublicProduct[],
+    categoryNames,
+    schemaLabels,
+  };
+}
+
+export async function generateMetadata({ params, searchParams }: PageProps): Promise<Metadata> {
+  const { username } = await params;
+  const { item } = await searchParams;
+  const data = await loadStorefront(username);
+
+  if (!data) {
+    return { title: `Không tìm thấy gian hàng · ${APP_CONFIG.name}` };
+  }
+
+  const featured = item ? data.products.find((p) => p.id === item) : data.products[0];
+  const title = featured?.title
+    ? `${featured.title} (${formatVnd(featured.listed_price)}) · ${data.seller.display_name}`
+    : `${data.seller.display_name} · ${APP_CONFIG.name}`;
+  const description =
+    featured?.ai_caption?.slice(0, 150) ??
+    `Gian hàng đồ 2nd của ${data.seller.display_name} trên ${APP_CONFIG.name}`;
+  const image = featured?.images?.[0]?.url;
+
+  return {
+    title,
+    description,
+    openGraph: {
+      title,
+      description,
+      images: image ? [{ url: image }] : undefined,
+    },
+  };
+}
+
+export default async function PublicStorefrontPage({ params, searchParams }: PageProps) {
+  const { username } = await params;
+  const { item } = await searchParams;
+  const data = await loadStorefront(username);
+
+  if (!data) notFound();
+
+  return (
+    <StorefrontGallery
+      seller={data.seller}
+      products={data.products}
+      categoryNames={data.categoryNames}
+      schemaLabels={data.schemaLabels}
+      initialItemId={item ?? null}
+    />
+  );
+}
