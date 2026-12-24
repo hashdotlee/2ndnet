@@ -174,6 +174,7 @@ export function SellerHomeFeed({
       <DynamicProductEditor
         productId={selectedId}
         username={username}
+        shopName={displayName}
         onClose={() => setSelectedId(null)}
         onSaved={(updated) => {
           setProducts((prev) =>
