@@ -31,8 +31,12 @@ async function runFallbackAnalysis(
         ai_caption: analysis.ai_caption,
       })
       .eq('id', productId);
-  } catch {
-    await admin.from('products').update({ queue_status: 'failed' }).eq('id', productId);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Lỗi phân tích AI.';
+    await admin
+      .from('products')
+      .update({ queue_status: 'failed', condition_notes: message.slice(0, 500) })
+      .eq('id', productId);
   }
 }
 
