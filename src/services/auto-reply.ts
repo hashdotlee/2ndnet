@@ -1,3 +1,4 @@
+import { APP_CONFIG } from '@/config/app.config';
 import { createGeminiClient } from '@/lib/gemini';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { formatVnd } from '@/lib/links';
@@ -40,7 +41,7 @@ export async function generateInventoryReply(
 
   const ai = createGeminiClient();
   const response = await ai.models.generateContent({
-    model: 'gemini-2.5-flash',
+    model: APP_CONFIG.ai.model,
     contents: [
       {
         role: 'user',
@@ -56,7 +57,6 @@ export async function generateInventoryReply(
         ],
       },
     ],
-    config: { temperature: 0.3 },
   });
 
   return (
