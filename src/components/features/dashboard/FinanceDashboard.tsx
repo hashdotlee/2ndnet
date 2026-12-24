@@ -109,9 +109,9 @@ export function FinanceDashboard({
 
         <div className="grid grid-cols-3 gap-2">
           {[
-            { label: 'Đã bán', value: summary.soldCount },
-            { label: 'Đang bán', value: summary.availableCount },
-            { label: 'Giữ hàng', value: summary.reservedCount },
+            { label: 'Đã bán', value: summary.soldCount, amount: summary.soldTotalVnd },
+            { label: 'Đang bán', value: summary.availableCount, amount: summary.availableTotalVnd },
+            { label: 'Giữ hàng', value: summary.reservedCount, amount: summary.reservedTotalVnd },
           ].map((stat) => (
             <div
               key={stat.label}
@@ -121,6 +121,9 @@ export function FinanceDashboard({
                 {stat.value}
               </p>
               <p className="text-[var(--text-xs)] text-[var(--text-secondary)]">{stat.label}</p>
+              <p className="mt-1 truncate text-[11px] font-semibold text-[var(--accent-primary)]">
+                {formatVnd(stat.amount)}
+              </p>
             </div>
           ))}
         </div>

@@ -7,6 +7,7 @@ export interface FinanceProductRow {
   sale_status: 'available' | 'reserved' | 'sold';
   listed_price: number | null;
   sold_price: number | null;
+  quantity?: number | null;
   sold_at: string | null;
 }
 
@@ -14,8 +15,11 @@ export interface FinanceSummary {
   annualRevenueVnd: number;
   monthlyRevenueVnd: number;
   soldCount: number;
+  soldTotalVnd: number;
   availableCount: number;
+  availableTotalVnd: number;
   reservedCount: number;
+  reservedTotalVnd: number;
   taxThresholdVnd: number;
   thresholdPercent: number;
   exceedsThreshold: boolean;
@@ -33,15 +37,26 @@ export function calculateFinanceSummary(
   let annualRevenueVnd = 0;
   let monthlyRevenueVnd = 0;
   let soldCount = 0;
+  let soldTotalVnd = 0;
   let availableCount = 0;
+  let availableTotalVnd = 0;
   let reservedCount = 0;
+  let reservedTotalVnd = 0;
 
   for (const row of rows) {
-    if (row.sale_status === 'available') availableCount += 1;
-    if (row.sale_status === 'reserved') reservedCount += 1;
+    const qty = Math.max(1, row.quantity ?? 1);
+    if (row.sale_status === 'available') {
+      availableCount += 1;
+      availableTotalVnd += (row.listed_price ?? 0) * qty;
+    }
+    if (row.sale_status === 'reserved') {
+      reservedCount += 1;
+      reservedTotalVnd += (row.listed_price ?? 0) * qty;
+    }
     if (row.sale_status === 'sold') {
       soldCount += 1;
       const amount = row.sold_price ?? row.listed_price ?? 0;
+      soldTotalVnd += amount;
       const soldDate = row.sold_at ? new Date(row.sold_at) : now;
       if (soldDate.getFullYear() === currentYear) {
         annualRevenueVnd += amount;
@@ -63,8 +78,11 @@ export function calculateFinanceSummary(
     annualRevenueVnd,
     monthlyRevenueVnd,
     soldCount,
+    soldTotalVnd,
     availableCount,
+    availableTotalVnd,
     reservedCount,
+    reservedTotalVnd,
     taxThresholdVnd: safeThreshold,
     thresholdPercent,
     exceedsThreshold,
