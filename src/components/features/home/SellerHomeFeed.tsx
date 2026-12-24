@@ -174,6 +174,9 @@ export function SellerHomeFeed({
             )
           );
         }}
+        onDeleted={(deletedId) => {
+          setProducts((prev) => prev.filter((p) => p.id !== deletedId));
+        }}
       />
 
       <BottomNav isAuthenticated={Boolean(userId)} />

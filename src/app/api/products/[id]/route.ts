@@ -91,3 +91,52 @@ export async function PATCH(
 
   return NextResponse.json({ ok: true, product: data });
 }
+
+export async function DELETE(
+  _request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const { id } = await context.params;
+  const supabase = await createSupabaseServerClient();
+  if (!supabase) {
+    return NextResponse.json({ ok: false, message: 'Chưa cấu hình Supabase.' }, { status: 503 });
+  }
+
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) {
+    return NextResponse.json({ ok: false, message: 'Vui lòng đăng nhập.' }, { status: 401 });
+  }
+
+  const { data: existing } = await supabase
+    .from('products')
+    .select('images')
+    .eq('id', id)
+    .eq('seller_id', user.id)
+    .single();
+
+  if (!existing) {
+    return NextResponse.json({ ok: false, message: 'Không tìm thấy sản phẩm.' }, { status: 404 });
+  }
+
+  const paths = Array.isArray(existing.images)
+    ? (existing.images as Array<{ path?: string }>)
+        .map((img) => img.path)
+        .filter((p): p is string => Boolean(p))
+    : [];
+
+  if (paths.length > 0) {
+    await supabase.storage.from('product-images').remove(paths);
+  }
+
+  const { error } = await supabase
+    .from('products')
+    .delete()
+    .eq('id', id)
+    .eq('seller_id', user.id);
+
+  if (error) {
+    return NextResponse.json({ ok: false, message: error.message }, { status: 500 });
+  }
+
+  return NextResponse.json({ ok: true, deletedId: id });
+}

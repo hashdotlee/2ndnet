@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Camera, Check, Copy, Download } from 'lucide-react';
+import { Camera, Check, Copy, Download, Trash2 } from 'lucide-react';
 import { ActionButton, BottomDrawer, InfoTrigger } from '@/components/ui';
 import { compressImageToWebP } from '@/lib/image-compressor';
 import { buildSharePayload } from '@/lib/links';
@@ -29,6 +29,7 @@ interface DynamicProductEditorProps {
   username: string | null;
   onClose: () => void;
   onSaved: (updated: EditableProduct) => void;
+  onDeleted: (deletedId: string) => void;
 }
 
 export function DynamicProductEditor({
@@ -36,16 +37,20 @@ export function DynamicProductEditor({
   username,
   onClose,
   onSaved,
+  onDeleted,
 }: DynamicProductEditorProps) {
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [activeShotId, setActiveShotId] = useState<string | null>(null);
   const [product, setProduct] = useState<EditableProduct | null>(null);
   const [definitions, setDefinitions] = useState<AttributeDefinition[]>([]);
   const [saving, setSaving] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [copied, setCopied] = useState(false);
   const [appending, setAppending] = useState(false);
 
   useEffect(() => {
+    setConfirmDelete(false);
     if (!productId) {
       setProduct(null);
       return;
@@ -113,6 +118,26 @@ export function DynamicProductEditor({
     } finally {
       setAppending(false);
       setActiveShotId(null);
+    }
+  }
+
+  async function handleDelete() {
+    if (!product) return;
+    if (!confirmDelete) {
+      setConfirmDelete(true);
+      return;
+    }
+    setDeleting(true);
+    try {
+      const res = await fetch(`/api/products/${product.id}`, { method: 'DELETE' });
+      const json = (await res.json()) as { ok: boolean };
+      if (json.ok) {
+        onDeleted(product.id);
+        onClose();
+      }
+    } finally {
+      setDeleting(false);
+      setConfirmDelete(false);
     }
   }
 
@@ -282,9 +307,25 @@ export function DynamicProductEditor({
             onChange={(attributes) => setProduct({ ...product, attributes })}
           />
 
-          <ActionButton fullWidth onClick={() => void handleSave()} disabled={saving}>
-            {saving ? 'Đang lưu...' : 'Lưu thay đổi'}
-          </ActionButton>
+          <div className="flex items-center gap-2 pt-1">
+            <ActionButton fullWidth onClick={() => void handleSave()} disabled={saving || deleting}>
+              {saving ? 'Đang lưu...' : 'Lưu thay đổi'}
+            </ActionButton>
+            <button
+              type="button"
+              onClick={() => void handleDelete()}
+              disabled={deleting || saving}
+              aria-label="Xóa bài đăng"
+              className={`inline-flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-[var(--radius-md)] px-3.5 text-[var(--text-sm)] font-semibold transition-colors active:scale-95 disabled:opacity-50 ${
+                confirmDelete
+                  ? 'bg-[var(--status-sold)] text-white'
+                  : 'border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--status-sold)]'
+              }`}
+            >
+              <Trash2 className="h-4 w-4" />
+              {deleting ? 'Đang xóa' : confirmDelete ? 'Xác nhận?' : 'Xóa'}
+            </button>
+          </div>
         </div>
       )}
     </BottomDrawer>
