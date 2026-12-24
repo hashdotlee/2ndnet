@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { APP_CONFIG } from '@/config/app.config';
+import { safeParseAiJson } from '@/lib/ai-json';
 import { createGeminiClient } from '@/lib/gemini';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import {
@@ -100,7 +101,7 @@ async function finalizeAnalysis(
     throw new Error('Gemini không trả về dữ liệu phân tích.');
   }
 
-  const parsed = aiEnvelopeSchema.parse(JSON.parse(rawText));
+  const parsed = aiEnvelopeSchema.parse(safeParseAiJson(rawText));
   const existing = schemas.find((s) => s.slug === parsed.category_slug);
 
   let definitions: AttributeDefinition[] = existing?.attribute_definitions ?? [];
@@ -177,12 +178,16 @@ function buildCatalogPrompt(schemas: CategorySchema[]): string {
 }
 
 export async function analyzeProductImagesWithSchema(
-  images: ImageInput[]
+  images: ImageInput[],
+  enableWebSearch = false
 ): Promise<AnalysisWithSchema> {
   const schemas = await loadSchemaCatalog();
   const prompt = [
     'Bạn là chuyên gia định giá & phân tích đồ cũ (2nd) tại thị trường Việt Nam.',
-    'Phân tích toàn bộ ảnh sản phẩm được gửi kèm và trả về DUY NHẤT một JSON hợp lệ (không markdown).',
+    enableWebSearch
+      ? 'Hãy dùng Google Search để xác thực đúng tên model, thông số kỹ thuật chính hãng mới nhất và giá đồ cũ hiện tại tại Việt Nam.'
+      : '',
+    'Phân tích toàn bộ ảnh sản phẩm được gửi kèm và trả về DUY NHẤT một JSON hợp lệ bằng tiếng Việt UTF-8 trực tiếp (không markdown, không dùng mã \\uXXXX).',
     `Danh mục chuẩn hiện có: ${buildCatalogPrompt(schemas)}`,
     'Quy tắc bắt buộc:',
     '1. Nếu sản phẩm khớp danh mục đã có, dùng chính xác slug đó và điền các key thuộc tính chuẩn vào "attributes".',
@@ -192,7 +197,9 @@ export async function analyzeProductImagesWithSchema(
     '5. Ước tính khoảng giá đồ cũ tại Việt Nam (VNĐ): suggested_price_min và suggested_price_max.',
     '6. Viết "ai_caption" tiếng Việt ngắn gọn, tự nhiên để đăng bán Facebook/Zalo.',
     'JSON: { category_slug, category_display_name, title, brand, condition_percent, condition_notes, attributes, missing_shots, suggested_price_min, suggested_price_max, ai_caption, new_attribute_definitions, new_recommended_shots }.',
-  ].join('\n');
+  ]
+    .filter(Boolean)
+    .join('\n');
 
   const ai = createGeminiClient();
   const response = await ai.models.generateContent({
@@ -208,10 +215,15 @@ export async function analyzeProductImagesWithSchema(
         ],
       },
     ],
-    config: {
-      responseMimeType: 'application/json',
-      maxOutputTokens: APP_CONFIG.ai.maxAnalyzeOutputTokens,
-    },
+    config: enableWebSearch
+      ? {
+          tools: [{ googleSearch: {} }],
+          maxOutputTokens: APP_CONFIG.ai.maxAnalyzeOutputTokens,
+        }
+      : {
+          responseMimeType: 'application/json',
+          maxOutputTokens: APP_CONFIG.ai.maxAnalyzeOutputTokens,
+        },
   });
 
   return finalizeAnalysis(response.text?.trim(), schemas, { scope: 'global' });
