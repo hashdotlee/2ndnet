@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { Search } from 'lucide-react';
-import { SlideshowEngine, StatusPill } from '@/components/ui';
+import { InfoTrigger, LegalComplianceInfo, SlideshowEngine, StatusPill } from '@/components/ui';
 import { formatVnd } from '@/lib/links';
 import type { AttributeDefinition } from '@/schemas/category.schema';
 import {
@@ -66,17 +66,24 @@ export function StorefrontGallery({
               {subtitle ?? `@${seller.username}`}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => setOnlyAvailable((v) => !v)}
-            className={`min-h-[36px] rounded-full px-3 text-[var(--text-xs)] font-semibold transition-colors ${
-              onlyAvailable
-                ? 'bg-[var(--accent-primary)] text-white'
-                : 'bg-[var(--bg-elevated)] text-white/90'
-            }`}
-          >
-            Chỉ còn hàng
-          </button>
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setOnlyAvailable((v) => !v)}
+              className={`min-h-[36px] whitespace-nowrap rounded-full px-3 text-[13px] font-semibold transition-colors ${
+                onlyAvailable
+                  ? 'bg-[var(--accent-primary)] text-white'
+                  : 'bg-[var(--bg-elevated)] text-white'
+              }`}
+            >
+              Chỉ còn hàng
+            </button>
+            <InfoTrigger
+              title="Thông tin & Miễn trừ trách nhiệm"
+              ariaLabel="Xem thông tin pháp lý và miễn trừ trách nhiệm"
+              content={<LegalComplianceInfo />}
+            />
+          </div>
         </div>
 
         <div className="relative">
