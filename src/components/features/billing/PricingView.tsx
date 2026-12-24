@@ -85,7 +85,7 @@ export function PricingView({
             type="text"
             value={couponCode}
             onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
-            placeholder="VD: 2NDNETPRO30"
+            placeholder="VD: 2HANDNETPRO30"
             className="min-h-[44px] min-w-0 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 text-[15px] font-semibold uppercase text-white placeholder:text-[var(--text-muted)]"
           />
           <ActionButton
@@ -144,7 +144,7 @@ export function PricingView({
               ) : plan.priceVnd > 0 ? (
                 <a
                   href={`mailto:hashdotlee@gmail.com?subject=${encodeURIComponent(
-                    `[2ndnet] Đăng ký gói ${plan.name}`
+                    `[2handnet] Đăng ký gói ${plan.name}`
                   )}`}
                   className="inline-flex min-h-[44px] w-full items-center justify-center rounded-[var(--radius-md)] bg-[var(--accent-primary)] px-4 text-[14px] font-semibold text-white"
                 >

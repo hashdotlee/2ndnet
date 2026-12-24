@@ -50,7 +50,7 @@ export async function downloadAutoCardImage({
   const metaParts = [
     formatVnd(listedPrice),
     conditionPercent !== null ? `Độ mới ${conditionPercent}%` : null,
-    '2ndnet',
+    '2handnet',
   ].filter(Boolean);
 
   ctx.fillStyle = '#10B981';
@@ -65,7 +65,7 @@ export async function downloadAutoCardImage({
   const url = URL.createObjectURL(outBlob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `2ndnet-card-${Date.now()}.webp`;
+  a.download = `2handnet-card-${Date.now()}.webp`;
   a.click();
   URL.revokeObjectURL(url);
 }
