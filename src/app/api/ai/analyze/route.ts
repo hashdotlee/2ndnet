@@ -1,0 +1,50 @@
+import { NextResponse } from 'next/server';
+import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { checkDailyAiQuota } from '@/lib/rate-limit';
+import { analyzeProductImagesWithSchema } from '@/services/ai-analyzer';
+import { UI_CONFIG } from '@/config/ui.config';
+
+export async function POST(request: Request) {
+  try {
+    const supabase = await createSupabaseServerClient();
+    if (!supabase) {
+      return NextResponse.json({ ok: false, message: 'Chưa cấu hình Supabase.' }, { status: 503 });
+    }
+
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) {
+      return NextResponse.json({ ok: false, message: 'Vui lòng đăng nhập trước.' }, { status: 401 });
+    }
+
+    const quota = await checkDailyAiQuota(supabase, user.id);
+    if (!quota.allowed) {
+      return NextResponse.json(
+        { ok: false, message: `Bạn đã dùng hết ${quota.limit} lượt phân tích AI hôm nay.` },
+        { status: 429 }
+      );
+    }
+
+    const formData = await request.formData();
+    const files = formData
+      .getAll('images')
+      .filter((entry): entry is File => entry instanceof File)
+      .slice(0, UI_CONFIG.camera.maxPhotosPerProduct);
+
+    if (files.length === 0) {
+      return NextResponse.json({ ok: false, message: 'Cần ít nhất 1 ảnh sản phẩm.' }, { status: 400 });
+    }
+
+    const inlineImages = await Promise.all(
+      files.map(async (file) => ({
+        base64: Buffer.from(await file.arrayBuffer()).toString('base64'),
+        mimeType: file.type || 'image/webp',
+      }))
+    );
+
+    const { analysis, definitions } = await analyzeProductImagesWithSchema(inlineImages);
+    return NextResponse.json({ ok: true, analysis, definitions });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Lỗi phân tích ảnh từ Gemini.';
+    return NextResponse.json({ ok: false, message }, { status: 500 });
+  }
+}
