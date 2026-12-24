@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
-import { productAttributeValueSchema } from '@/schemas/product.schema';
+import { productAttributeValueSchema, saleStatusSchema } from '@/schemas/product.schema';
 
 const updateProductSchema = z.object({
   title: z.string().min(1).max(160).optional(),
@@ -9,6 +9,8 @@ const updateProductSchema = z.object({
   condition_percent: z.number().int().min(0).max(100).optional(),
   condition_notes: z.string().max(600).optional(),
   listed_price: z.number().int().nonnegative().nullable().optional(),
+  sale_status: saleStatusSchema.optional(),
+  sold_price: z.number().int().nonnegative().nullable().optional(),
   ai_caption: z.string().max(2000).optional(),
   attributes: z.record(z.string(), productAttributeValueSchema).optional(),
 });
@@ -67,9 +69,17 @@ export async function PATCH(
     return NextResponse.json({ ok: false, message: 'Dữ liệu cập nhật không hợp lệ.' }, { status: 400 });
   }
 
+  const updatePayload: Record<string, unknown> = { ...parsed.data };
+  if (parsed.data.sale_status === 'sold') {
+    updatePayload.sold_at = new Date().toISOString();
+  } else if (parsed.data.sale_status) {
+    updatePayload.sold_at = null;
+    updatePayload.sold_price = null;
+  }
+
   const { data, error } = await supabase
     .from('products')
-    .update(parsed.data)
+    .update(updatePayload)
     .eq('id', id)
     .eq('seller_id', user.id)
     .select('*')

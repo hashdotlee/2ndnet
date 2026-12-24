@@ -16,6 +16,8 @@ interface EditableProduct {
   condition_percent: number | null;
   condition_notes: string | null;
   listed_price: number | null;
+  sale_status: 'available' | 'reserved' | 'sold';
+  sold_price: number | null;
   ai_caption: string | null;
   images: ProductImage[];
   attributes: Record<string, string | number | string[]>;
@@ -77,6 +79,11 @@ export function DynamicProductEditor({
         body: JSON.stringify({
           title: product.title ?? undefined,
           listed_price: product.listed_price,
+          sale_status: product.sale_status,
+          sold_price:
+            product.sale_status === 'sold'
+              ? (product.sold_price ?? product.listed_price)
+              : null,
           condition_percent: product.condition_percent ?? undefined,
           condition_notes: product.condition_notes ?? undefined,
           ai_caption: product.ai_caption ?? undefined,
@@ -188,6 +195,59 @@ export function DynamicProductEditor({
               />
             </div>
           )}
+
+          <div className="space-y-2">
+            <div className="grid grid-cols-3 gap-1.5 rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] p-1">
+              {(
+                [
+                  { id: 'available', label: 'Đang bán' },
+                  { id: 'reserved', label: 'Giữ hàng' },
+                  { id: 'sold', label: 'Đã bán' },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() =>
+                    setProduct({
+                      ...product,
+                      sale_status: tab.id,
+                      sold_price:
+                        tab.id === 'sold'
+                          ? (product.sold_price ?? product.listed_price)
+                          : product.sold_price,
+                    })
+                  }
+                  className={`min-h-[40px] rounded-[8px] text-[var(--text-xs)] font-semibold transition-colors ${
+                    product.sale_status === tab.id
+                      ? 'bg-[var(--accent-primary)] text-[var(--accent-foreground)]'
+                      : 'text-[var(--text-secondary)]'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            {product.sale_status === 'sold' && (
+              <label className="block space-y-1">
+                <span className="text-[var(--text-sm)] text-[var(--text-secondary)]">
+                  Giá chốt thực tế (VNĐ)
+                </span>
+                <input
+                  type="number"
+                  value={product.sold_price ?? product.listed_price ?? ''}
+                  onChange={(e) =>
+                    setProduct({
+                      ...product,
+                      sold_price: e.target.value ? Number(e.target.value) : null,
+                    })
+                  }
+                  className="min-h-[44px] w-full rounded-[var(--radius-sm)] border border-[var(--accent-primary)] bg-[var(--bg-elevated)] px-3 text-[var(--text-base)] font-semibold text-[var(--text-primary)]"
+                />
+              </label>
+            )}
+          </div>
 
           <div className="grid grid-cols-2 gap-3">
             <label className="block space-y-1">
