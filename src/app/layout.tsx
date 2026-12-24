@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Plus_Jakarta_Sans } from 'next/font/google';
 import { APP_CONFIG } from '@/config/app.config';
 import { PwaRegistrar } from '@/components/ui/PwaRegistrar';
+import { CookieConsentBanner } from '@/components/ui/CookieConsentBanner';
 import './globals.css';
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -30,6 +31,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body>
         <PwaRegistrar />
         {children}
+        <CookieConsentBanner />
       </body>
     </html>
   );
