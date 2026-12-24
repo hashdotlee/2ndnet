@@ -147,7 +147,7 @@ export function AnalysisReviewPanel({
                 errorMessage || 'Không rõ lỗi'
               }`
             )}`}
-            className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 text-[var(--text-sm)] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 text-[var(--text-sm)] font-medium text-white hover:bg-white/10"
           >
             <LifeBuoy className="h-4 w-4" />
             Gửi hỗ trợ
@@ -273,7 +273,7 @@ export function AnalysisReviewPanel({
                 )}&body=${encodeURIComponent(
                   `Thời gian: ${new Date().toLocaleString('vi-VN')}\nChi tiết lỗi:\n${errorMessage}`
                 )}`}
-                className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-[var(--text-xs)] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-[var(--text-xs)] font-medium text-white hover:bg-white/10"
               >
                 <LifeBuoy className="h-4 w-4" />
                 Gửi hỗ trợ

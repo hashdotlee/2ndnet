@@ -222,7 +222,7 @@ export function ShortsReelsFeed({
                     setReportProductId(product.id);
                   }}
                   aria-label="Báo cáo bài đăng"
-                  className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--bg-overlay)] text-[var(--text-secondary)] backdrop-blur-sm hover:text-[var(--status-sold)] active:scale-95"
+                  className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--bg-overlay)] text-white backdrop-blur-sm hover:text-[var(--status-sold)] active:scale-95"
                 >
                   <Flag className="h-5 w-5" />
                 </button>

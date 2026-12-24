@@ -245,8 +245,8 @@ export function DynamicProductEditor({
                   }
                   className={`min-h-[40px] rounded-[8px] text-[var(--text-xs)] font-semibold transition-colors ${
                     product.sale_status === tab.id
-                      ? 'bg-[var(--accent-primary)] text-[var(--accent-foreground)]'
-                      : 'text-[var(--text-secondary)]'
+                      ? 'bg-[var(--accent-primary)] text-white'
+                      : 'text-white/90 hover:text-white'
                   }`}
                 >
                   {tab.label}

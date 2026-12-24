@@ -71,8 +71,8 @@ export function StorefrontGallery({
             onClick={() => setOnlyAvailable((v) => !v)}
             className={`min-h-[36px] rounded-full px-3 text-[var(--text-xs)] font-semibold transition-colors ${
               onlyAvailable
-                ? 'bg-[var(--accent-primary)] text-[var(--accent-foreground)]'
-                : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
+                ? 'bg-[var(--accent-primary)] text-white'
+                : 'bg-[var(--bg-elevated)] text-white/90'
             }`}
           >
             Chỉ còn hàng
@@ -98,7 +98,7 @@ export function StorefrontGallery({
               className={`shrink-0 rounded-full px-3 py-1.5 text-[var(--text-xs)] font-semibold ${
                 selectedCategory === 'all'
                   ? 'bg-[var(--text-primary)] text-[var(--bg-canvas)]'
-                  : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
+                  : 'bg-[var(--bg-elevated)] text-white/90'
               }`}
             >
               Tất cả
@@ -111,7 +111,7 @@ export function StorefrontGallery({
                 className={`shrink-0 rounded-full px-3 py-1.5 text-[var(--text-xs)] font-semibold ${
                   selectedCategory === slug
                     ? 'bg-[var(--text-primary)] text-[var(--bg-canvas)]'
-                    : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
+                    : 'bg-[var(--bg-elevated)] text-white/90'
                 }`}
               >
                 {categoryNames[slug] ?? slug}
