@@ -6,17 +6,28 @@ import { APP_CONFIG } from '@/config/app.config';
 import { formatVnd } from '@/lib/links';
 import {
   buildFinanceCsv,
+  type DailyRevenuePoint,
   type FinanceProductRow,
   type FinanceSummary,
 } from '@/services/finance';
+import { DailyRevenueChart } from './DailyRevenueChart';
+import { SalesStrategyCard } from './SalesStrategyCard';
 
 interface FinanceDashboardProps {
   displayName: string;
   summary: FinanceSummary;
+  dailySeries: DailyRevenuePoint[];
+  nextDayForecastVnd: number;
   rows: FinanceProductRow[];
 }
 
-export function FinanceDashboard({ displayName, summary, rows }: FinanceDashboardProps) {
+export function FinanceDashboard({
+  displayName,
+  summary,
+  dailySeries,
+  nextDayForecastVnd,
+  rows,
+}: FinanceDashboardProps) {
   function handleExportCsv() {
     const csv = buildFinanceCsv(rows);
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -83,6 +94,13 @@ export function FinanceDashboard({ displayName, summary, rows }: FinanceDashboar
             </div>
           ))}
         </div>
+
+        <DailyRevenueChart
+          series={dailySeries}
+          nextDayForecastVnd={nextDayForecastVnd}
+        />
+
+        <SalesStrategyCard />
 
         <div className="space-y-2 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
           <div className="flex items-center justify-between text-[var(--text-sm)]">

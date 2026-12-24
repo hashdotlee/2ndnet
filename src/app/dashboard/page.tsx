@@ -3,6 +3,7 @@ import { AppViewport } from '@/components/ui';
 import { APP_CONFIG } from '@/config/app.config';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import {
+  buildDailyRevenueSeries,
   calculateFinanceSummary,
   type FinanceProductRow,
 } from '@/services/finance';
@@ -37,10 +38,17 @@ export default async function DashboardPage() {
     (profile as { display_name?: string } | null)?.display_name ?? APP_CONFIG.name;
 
   const summary = calculateFinanceSummary(rows, threshold);
+  const { series: dailySeries, nextDayForecastVnd } = buildDailyRevenueSeries(rows, 7);
 
   return (
     <AppViewport>
-      <FinanceDashboard displayName={displayName} summary={summary} rows={rows} />
+      <FinanceDashboard
+        displayName={displayName}
+        summary={summary}
+        dailySeries={dailySeries}
+        nextDayForecastVnd={nextDayForecastVnd}
+        rows={rows}
+      />
     </AppViewport>
   );
 }

@@ -72,6 +72,69 @@ export function calculateFinanceSummary(
   };
 }
 
+export interface DailyRevenuePoint {
+  dateKey: string;
+  label: string;
+  revenueVnd: number;
+  isForecast?: boolean;
+}
+
+export function buildDailyRevenueSeries(
+  rows: FinanceProductRow[],
+  days = 7,
+  now: Date = new Date()
+): { series: DailyRevenuePoint[]; nextDayForecastVnd: number } {
+  const totalsByDay = new Map<string, number>();
+
+  for (const row of rows) {
+    if (row.sale_status !== 'sold' || !row.sold_at) continue;
+    const d = new Date(row.sold_at);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+      d.getDate()
+    ).padStart(2, '0')}`;
+    const amount = row.sold_price ?? row.listed_price ?? 0;
+    totalsByDay.set(key, (totalsByDay.get(key) ?? 0) + amount);
+  }
+
+  const history: DailyRevenuePoint[] = [];
+  for (let i = days - 1; i >= 0; i -= 1) {
+    const d = new Date(now);
+    d.setDate(now.getDate() - i);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+      d.getDate()
+    ).padStart(2, '0')}`;
+    history.push({
+      dateKey: key,
+      label: `${d.getDate()}/${d.getMonth() + 1}`,
+      revenueVnd: totalsByDay.get(key) ?? 0,
+    });
+  }
+
+  // Weighted moving average (recent days carry higher weight) for next-day forecast
+  let weightedSum = 0;
+  let weightTotal = 0;
+  history.forEach((pt, idx) => {
+    const w = idx + 1;
+    weightedSum += pt.revenueVnd * w;
+    weightTotal += w;
+  });
+  const nextDayForecastVnd = Math.max(0, Math.round(weightedSum / Math.max(1, weightTotal)));
+
+  const tomorrow = new Date(now);
+  tomorrow.setDate(now.getDate() + 1);
+  const series: DailyRevenuePoint[] = [
+    ...history,
+    {
+      dateKey: 'forecast',
+      label: 'Ngày mai',
+      revenueVnd: nextDayForecastVnd,
+      isForecast: true,
+    },
+  ];
+
+  return { series, nextDayForecastVnd };
+}
+
 function escapeCsv(value: string | number | null | undefined): string {
   const str = String(value ?? '');
   if (str.includes(',') || str.includes('"') || str.includes('\n')) {
