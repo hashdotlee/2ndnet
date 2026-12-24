@@ -3,9 +3,11 @@
 import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Globe, LogIn, X } from 'lucide-react';
+import { LogIn, X } from 'lucide-react';
 import { APP_CONFIG } from '@/config/app.config';
 import { ActionButton, InfoTrigger, StatusPill } from '@/components/ui';
+import { useWebSearchSetting } from '@/hooks/useWebSearchSetting';
+import { SettingsMenuButton } from '@/components/features/settings/SettingsMenuButton';
 import type { AttributeDefinition } from '@/schemas/category.schema';
 import type { ProductAnalysisResult } from '@/schemas/product.schema';
 import { LocketCamera } from './LocketCamera';
@@ -59,9 +61,7 @@ export function CameraWorkspace({ userId, supabaseConfigured }: CameraWorkspaceP
   const router = useRouter();
   const splitRef = useRef<HTMLDivElement | null>(null);
   const [topPercent, setTopPercent] = useState(26);
-  const [webSearchEnabled, setWebSearchEnabled] = useState<boolean>(
-    APP_CONFIG.ai.defaultEnableWebSearch
-  );
+  const { webSearchEnabled } = useWebSearchSetting();
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [status, setStatus] = useState<'idle' | 'analyzing' | 'ready' | 'failed'>('idle');
   const [draft, setDraft] = useState<LocalDraft | null>(null);
@@ -209,20 +209,6 @@ export function CameraWorkspace({ userId, supabaseConfigured }: CameraWorkspaceP
           <span className="text-[var(--text-lg)] font-bold tracking-tight">{APP_CONFIG.name}</span>
         </div>
         <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={webSearchEnabled}
-            onClick={() => setWebSearchEnabled((v) => !v)}
-            className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[12px] font-semibold transition-colors ${
-              webSearchEnabled
-                ? 'bg-[var(--accent-primary)] text-white'
-                : 'border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-white'
-            }`}
-          >
-            <Globe className="h-3.5 w-3.5" />
-            Web {webSearchEnabled ? 'ON' : 'OFF'}
-          </button>
           <StatusPill
             status={
               status === 'analyzing'
@@ -234,6 +220,7 @@ export function CameraWorkspace({ userId, supabaseConfigured }: CameraWorkspaceP
                     : 'queued'
             }
           />
+          <SettingsMenuButton isAuthenticated={Boolean(userId)} />
           <InfoTrigger
             title="Cơ chế tiết kiệm tài nguyên"
             content={

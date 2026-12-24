@@ -27,7 +27,7 @@ export function ActionButton({
   return (
     <button
       {...props}
-      className={`inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-[var(--radius-md)] px-4 text-[var(--text-base)] transition-transform duration-150 active:scale-[0.97] disabled:opacity-50 ${
+      className={`inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 overflow-hidden text-ellipsis whitespace-nowrap rounded-[var(--radius-md)] px-3.5 text-[clamp(13px,3.6vw,15px)] leading-none transition-transform duration-150 active:scale-[0.97] disabled:opacity-50 ${
         VARIANT_STYLES[variant]
       } ${fullWidth ? 'w-full' : ''} ${className}`}
     >

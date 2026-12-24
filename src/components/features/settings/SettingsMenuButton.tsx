@@ -1,0 +1,106 @@
+'use client';
+
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { Globe, LogOut, Settings } from 'lucide-react';
+import { ActionButton, BottomDrawer } from '@/components/ui';
+import { useWebSearchSetting } from '@/hooks/useWebSearchSetting';
+import { createSupabaseBrowserClient } from '@/lib/supabase/client';
+import { ShopSettingsCard } from '@/components/features/dashboard/ShopSettingsCard';
+
+interface SettingsMenuButtonProps {
+  isAuthenticated: boolean;
+  username?: string | null;
+  zaloPhone?: string | null;
+  messengerLink?: string | null;
+}
+
+export function SettingsMenuButton({
+  isAuthenticated,
+  username,
+  zaloPhone,
+  messengerLink,
+}: SettingsMenuButtonProps) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const { webSearchEnabled, toggleWebSearch } = useWebSearchSetting();
+
+  async function handleSignOut() {
+    setSigningOut(true);
+    try {
+      const supabase = createSupabaseBrowserClient();
+      await supabase.auth.signOut();
+      setOpen(false);
+      router.push('/login');
+      router.refresh();
+    } finally {
+      setSigningOut(false);
+    }
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-label="Mở cài đặt"
+        className="flex h-[var(--touch-target)] w-[var(--touch-target)] items-center justify-center rounded-full bg-[var(--bg-elevated)] text-white active:scale-95"
+      >
+        <Settings className="h-5 w-5" />
+      </button>
+
+      <BottomDrawer open={open} onClose={() => setOpen(false)} title="Cài đặt">
+        <div className="max-h-[75dvh] space-y-3 overflow-y-auto pr-1">
+          <div className="flex items-center justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3">
+            <div className="min-w-0">
+              <p className="flex items-center gap-1.5 text-[14px] font-semibold text-white">
+                <Globe className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
+                Tìm kiếm Web khi phân tích AI
+              </p>
+              <p className="text-[12px] text-[var(--text-secondary)]">
+                Tra Google xác thực model &amp; thông số mới nhất
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={webSearchEnabled}
+              onClick={() => toggleWebSearch()}
+              className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
+                webSearchEnabled ? 'bg-[var(--accent-primary)]' : 'bg-white/20'
+              }`}
+            >
+              <span
+                className={`inline-block h-5 w-5 rounded-full bg-white transition-transform ${
+                  webSearchEnabled ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </div>
+
+          {isAuthenticated && username !== undefined && (
+            <ShopSettingsCard
+              initialUsername={username ?? ''}
+              initialZaloPhone={zaloPhone ?? ''}
+              initialMessengerLink={messengerLink ?? ''}
+            />
+          )}
+
+          {isAuthenticated && (
+            <ActionButton
+              variant="surface"
+              fullWidth
+              onClick={() => void handleSignOut()}
+              disabled={signingOut}
+              className="text-[var(--status-sold)]"
+            >
+              <LogOut className="h-4 w-4" />
+              {signingOut ? 'Đang đăng xuất...' : 'Đăng xuất'}
+            </ActionButton>
+          )}
+        </div>
+      </BottomDrawer>
+    </>
+  );
+}
