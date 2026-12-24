@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { getEffectiveUserPlan } from '@/services/plans';
 import { generateSeasonalSalesStrategy } from '@/services/sales-strategy';
 
 export async function POST() {
@@ -12,6 +13,14 @@ export async function POST() {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) {
       return NextResponse.json({ ok: false, message: 'Vui lòng đăng nhập.' }, { status: 401 });
+    }
+
+    const plan = await getEffectiveUserPlan(supabase, user.id);
+    if (!plan.salesStrategy) {
+      return NextResponse.json(
+        { ok: false, message: 'Chiến lược bán theo dịp dành cho gói Shop 2nd Pro.' },
+        { status: 403 }
+      );
     }
 
     const { data: rows } = await supabase

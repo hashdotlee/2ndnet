@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { checkDailyAiQuota } from '@/lib/rate-limit';
+import { getEffectiveUserPlan } from '@/services/plans';
 import { analyzeProductImagesWithSchema } from '@/services/ai-analyzer';
 import { UI_CONFIG } from '@/config/ui.config';
 
@@ -41,7 +42,8 @@ export async function POST(request: Request) {
       }))
     );
 
-    const enableWebSearch = formData.get('webSearch') === 'true';
+    const plan = await getEffectiveUserPlan(supabase, user.id);
+    const enableWebSearch = plan.webSearchAi && formData.get('webSearch') === 'true';
     const { analysis, definitions } = await analyzeProductImagesWithSchema(
       inlineImages,
       enableWebSearch
