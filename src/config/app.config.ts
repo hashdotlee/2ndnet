@@ -1,6 +1,9 @@
 export const APP_CONFIG = {
   name: '2ndnet',
   tagline: 'Chụp ảnh · Lên kệ · Chốt đơn',
+  ai: {
+    model: 'gemini-3.5-flash-lite',
+  },
   tax: {
     annualExemptThresholdVnd: 200_000_000,
     vatRate: 0.01,
