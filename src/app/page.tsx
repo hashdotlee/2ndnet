@@ -8,7 +8,12 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { getEffectiveUserPlan, isAdminUser } from '@/services/plans';
 import type { PlanId } from '@/config/plans.config';
 
-export default async function HomePage() {
+export default async function HomePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ edit?: string }>;
+}) {
+  const { edit } = await searchParams;
   const configured = isSupabaseConfigured();
   const supabase = configured ? await createSupabaseServerClient() : null;
   const user = supabase ? (await supabase.auth.getUser()).data.user : null;
@@ -49,6 +54,7 @@ export default async function HomePage() {
         username={username}
         displayName={displayName}
         products={products}
+        initialEditId={edit ?? null}
       />
     </AppViewport>
   );
