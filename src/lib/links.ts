@@ -3,7 +3,9 @@ export interface ShareableProduct {
   title: string | null;
   listed_price: number | null;
   condition_percent: number | null;
+  condition_notes?: string | null;
   ai_caption: string | null;
+  attributes?: Record<string, string | number | string[]>;
 }
 
 export function formatVnd(amount: number | null | undefined): string {
@@ -11,24 +13,63 @@ export function formatVnd(amount: number | null | undefined): string {
   return `${amount.toLocaleString('vi-VN')}đ`;
 }
 
-export function buildProductShareUrl(origin: string, username: string | null, productId: string): string {
+export function buildProductShareUrl(
+  origin: string,
+  username: string | null,
+  productId: string
+): string {
   return username ? `${origin}/${username}?item=${productId}` : `${origin}/?item=${productId}`;
 }
 
 export function buildSharePayload(
   product: ShareableProduct,
   origin: string,
-  username: string | null
+  username: string | null,
+  options?: {
+    includeLink?: boolean;
+    attributeLabels?: Record<string, string>;
+  }
 ): string {
-  const url = buildProductShareUrl(origin, username, product.id);
   const title = product.title ?? 'Đồ 2nd chất lượng';
   const price = formatVnd(product.listed_price);
   const condition = product.condition_percent ? ` · Độ mới ${product.condition_percent}%` : '';
-  const body = product.ai_caption?.trim() || `${title} (${price}${condition})`;
-  return `${body}\n\nXem chi tiết & ảnh góc độ tại: ${url}`;
+
+  const lines: string[] = [`${title} — ${price}${condition}`];
+
+  if (product.ai_caption?.trim()) {
+    lines.push('', product.ai_caption.trim());
+  }
+
+  const attrEntries = Object.entries(product.attributes ?? {}).filter(([, val]) =>
+    Array.isArray(val) ? val.length > 0 : String(val ?? '').trim().length > 0
+  );
+
+  if (attrEntries.length > 0) {
+    lines.push('', 'Thông số:');
+    attrEntries.forEach(([key, val]) => {
+      const label = options?.attributeLabels?.[key] ?? key;
+      const display = Array.isArray(val) ? val.join(', ') : String(val);
+      lines.push(`• ${label}: ${display}`);
+    });
+  }
+
+  if (product.condition_notes?.trim()) {
+    lines.push('', `Tình trạng: ${product.condition_notes.trim()}`);
+  }
+
+  if (options?.includeLink) {
+    const url = buildProductShareUrl(origin, username, product.id);
+    lines.push('', `Xem chi tiết tại: ${url}`);
+  }
+
+  return lines.join('\n');
 }
 
-export function buildZaloDeepLink(phone: string, product: ShareableProduct, shareUrl: string): string {
+export function buildZaloDeepLink(
+  phone: string,
+  product: ShareableProduct,
+  shareUrl: string
+): string {
   const cleanPhone = phone.replace(/[^0-9]/g, '');
   const text = encodeURIComponent(
     `Chào bạn, mình quan tâm món "${product.title ?? 'sản phẩm'}" (${formatVnd(product.listed_price)}) tại ${shareUrl}`
