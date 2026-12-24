@@ -87,7 +87,7 @@ export function LocketCamera({
         )}
       </div>
 
-      <div className="flex shrink-0 items-center justify-between gap-3 pt-0.5 pb-1">
+      <div className="grid shrink-0 grid-cols-3 items-center gap-2 pt-0.5 pb-1">
         <input
           ref={fileInputRef}
           type="file"
@@ -106,7 +106,7 @@ export function LocketCamera({
           onClick={() => fileInputRef.current?.click()}
           disabled={compressing || photos.length >= UI_CONFIG.camera.maxPhotosPerProduct}
           aria-label="Chọn hàng loạt ảnh từ thư viện"
-          className="flex h-14 w-14 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)] active:scale-95 disabled:opacity-40"
+          className="flex h-14 w-14 justify-self-start items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-white active:scale-95 disabled:opacity-40"
         >
           <ImagePlus className="h-6 w-6" />
         </button>
@@ -116,7 +116,7 @@ export function LocketCamera({
           onClick={() => void captureFrame()}
           disabled={!cameraReady || compressing || photos.length >= UI_CONFIG.camera.maxPhotosPerProduct}
           aria-label="Chụp ảnh"
-          className="flex h-[72px] w-[72px] items-center justify-center rounded-full border-4 border-[var(--text-primary)] p-1 active:scale-95 disabled:opacity-40"
+          className="flex h-[72px] w-[72px] justify-self-center items-center justify-center rounded-full border-4 border-[var(--text-primary)] p-1 active:scale-95 disabled:opacity-40"
         >
           <span className="h-full w-full rounded-full bg-[var(--text-primary)]" />
         </button>
@@ -124,7 +124,7 @@ export function LocketCamera({
         <ActionButton
           onClick={handleSend}
           disabled={photos.length === 0 || analyzing || compressing || disabled}
-          className="min-w-[116px] rounded-full"
+          className="justify-self-end rounded-full px-3 text-[14px]"
         >
           <Send className="h-4 w-4" />
           {analyzing ? 'Đang chạy' : `Phân tích (${photos.length})`}
