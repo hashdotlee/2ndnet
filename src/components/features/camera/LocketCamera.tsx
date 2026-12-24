@@ -124,7 +124,7 @@ export function LocketCamera({
         <ActionButton
           onClick={handleSend}
           disabled={photos.length === 0 || analyzing || compressing || disabled}
-          className="justify-self-end rounded-full px-3 text-[14px]"
+          className="justify-self-end rounded-full px-3 text-[clamp(12px,3.2vw,14px)]"
         >
           <Send className="h-4 w-4" />
           {analyzing ? 'Đang chạy' : `Phân tích (${photos.length})`}
