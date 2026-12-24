@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { APP_CONFIG } from '@/config/app.config';
 import { createGeminiClient } from '@/lib/gemini';
+import { safeParseAiJson } from '@/lib/ai-json';
 
 const strategyItemSchema = z.object({
   category: z.string().min(1),
@@ -22,13 +23,6 @@ export const salesStrategySchema = z.object({
 
 export type SalesStrategyResult = z.infer<typeof salesStrategySchema>;
 
-function extractJson(raw: string): string {
-  const cleaned = raw.replace(/```json|```/gi, '').trim();
-  const start = cleaned.indexOf('{');
-  const end = cleaned.lastIndexOf('}');
-  return start >= 0 && end > start ? cleaned.slice(start, end + 1) : cleaned;
-}
-
 export async function generateSeasonalSalesStrategy(
   inventoryCategories: string[]
 ): Promise<SalesStrategyResult> {
@@ -42,7 +36,7 @@ export async function generateSeasonalSalesStrategy(
     `Hôm nay là ${today}. Tìm xu hướng mua sắm và các dịp lễ/sự kiện sắp tới tại Việt Nam trên các trang báo hàng đầu (vnexpress.net, cafef.vn, tuoitre.vn, thanhnien.vn).`,
     stockHint,
     'Đưa ra gợi ý chiến lược bán đồ cũ (2nd) ngắn gọn, thực tế: nên đẩy mạnh bán mặt hàng nào để thu hút nhiều khách nhất ngay lúc này.',
-    'Chỉ trả về DUY NHẤT 1 JSON hợp lệ (không giải thích thừa):',
+    'Chỉ trả về DUY NHẤT 1 JSON hợp lệ bằng tiếng Việt UTF-8 trực tiếp (không dùng mã \\uXXXX, không giải thích thừa):',
     '{"occasion": "Tên dịp/mùa sắp tới", "summary": "1-2 câu chiến lược trọng tâm", "recommended_items": [{"category": "Tên nhóm đồ", "reason": "Lý do ngắn gọn"}], "sources": [{"site": "VnExpress|CafeF|Tuổi Trẻ", "title": "Tiêu đề bài báo", "url": "https://..."}]}',
     'Giới hạn: tối đa 3 recommended_items và 2 sources.',
   ].join('\n');
@@ -62,5 +56,5 @@ export async function generateSeasonalSalesStrategy(
     throw new Error('Không tạo được gợi ý chiến lược lúc này.');
   }
 
-  return salesStrategySchema.parse(JSON.parse(extractJson(rawText)));
+  return salesStrategySchema.parse(safeParseAiJson(rawText));
 }
