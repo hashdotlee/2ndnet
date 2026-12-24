@@ -46,7 +46,7 @@ export const PLANS: Record<PlanId, PlanDefinition> = {
   },
   pro: {
     id: 'pro',
-    name: 'Shop 2nd Pro',
+    name: 'Shop 2hand Pro',
     priceVnd: 129_000,
     monthlyPostLimit: 200,
     webSearchAi: true,
