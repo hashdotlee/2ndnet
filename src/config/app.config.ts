@@ -6,6 +6,7 @@ export const APP_CONFIG = {
     maxAnalyzeOutputTokens: 1024,
     maxReplyOutputTokens: 256,
     maxPriceResearchOutputTokens: 512,
+    maxStrategyOutputTokens: 512,
   },
   tax: {
     annualExemptThresholdVnd: 200_000_000,
