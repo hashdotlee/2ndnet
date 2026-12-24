@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Plus, Printer, Share2, Check } from 'lucide-react';
+import { Plus, Share2, Check } from 'lucide-react';
 import { APP_CONFIG } from '@/config/app.config';
 import type { PlanId } from '@/config/plans.config';
 import { openPrintableBatchTags } from '@/lib/print-tag';
@@ -93,16 +93,6 @@ export function SellerHomeFeed({
           <h1 className="truncate text-[var(--text-lg)] font-bold tracking-tight">
             {displayName ?? APP_CONFIG.name}
           </h1>
-          {products.some((p) => p.queue_status === 'ready' && p.sale_status === 'available') && (
-            <button
-              type="button"
-              onClick={handleBatchPrint}
-              aria-label="In hàng loạt phiếu tem cho các sản phẩm đang bán"
-              className="flex h-[var(--touch-target)] w-[var(--touch-target)] items-center justify-center rounded-full bg-[var(--bg-elevated)] text-white active:scale-95"
-            >
-              <Printer className="h-4 w-4" />
-            </button>
-          )}
           {username && (
             <p className="truncate text-[var(--text-xs)] text-[var(--text-secondary)]">
               @{username}
@@ -112,16 +102,6 @@ export function SellerHomeFeed({
 
         <div className="flex items-center gap-1">
           {pendingCount > 0 && <StatusPill status="processing" />}
-          {products.some((p) => p.queue_status === 'ready' && p.sale_status === 'available') && (
-            <button
-              type="button"
-              onClick={handleBatchPrint}
-              aria-label="In hàng loạt phiếu tem cho các sản phẩm đang bán"
-              className="flex h-[var(--touch-target)] w-[var(--touch-target)] items-center justify-center rounded-full bg-[var(--bg-elevated)] text-white active:scale-95"
-            >
-              <Printer className="h-4 w-4" />
-            </button>
-          )}
           {username && (
             <button
               type="button"
@@ -137,6 +117,11 @@ export function SellerHomeFeed({
             isAdmin={isAdmin}
             planId={planId}
             username={username}
+            onBatchPrint={
+              products.some((p) => p.queue_status === 'ready' && p.sale_status === 'available')
+                ? handleBatchPrint
+                : undefined
+            }
           />
           <InfoTrigger
             title="Thông tin & Pháp lý"

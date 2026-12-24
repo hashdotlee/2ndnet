@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Crown, Globe, Link2, Lock, LogOut, Settings, ShieldCheck } from 'lucide-react';
+import { Crown, Globe, Link2, Lock, LogOut, Printer, Settings, ShieldCheck } from 'lucide-react';
 import { ActionButton, BottomDrawer } from '@/components/ui';
 import { PLANS, type PlanId } from '@/config/plans.config';
 import { useWebSearchSetting } from '@/hooks/useWebSearchSetting';
@@ -18,6 +18,7 @@ interface SettingsMenuButtonProps {
   username?: string | null;
   zaloPhone?: string | null;
   messengerLink?: string | null;
+  onBatchPrint?: () => void;
 }
 
 export function SettingsMenuButton({
@@ -27,6 +28,7 @@ export function SettingsMenuButton({
   username,
   zaloPhone,
   messengerLink,
+  onBatchPrint,
 }: SettingsMenuButtonProps) {
   const canWebSearch = PLANS[planId].webSearchAi;
   const router = useRouter();
@@ -152,6 +154,20 @@ export function SettingsMenuButton({
               </Link>
             )}
           </div>
+
+          {onBatchPrint && (
+            <ActionButton
+              variant="surface"
+              fullWidth
+              onClick={() => {
+                setOpen(false);
+                onBatchPrint();
+              }}
+            >
+              <Printer className="h-4 w-4 text-[var(--accent-primary)]" />
+              In hàng loạt phiếu tem
+            </ActionButton>
+          )}
 
           {isAuthenticated && username !== undefined && (
             <ShopSettingsCard
