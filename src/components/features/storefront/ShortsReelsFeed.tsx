@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Check, MessageCircle, Send, Share2, X } from 'lucide-react';
+import { Check, Flag, MessageCircle, Send, Share2, X } from 'lucide-react';
 import {
   AttributeChips,
+  BottomDrawer,
   InfoTrigger,
   SlideshowEngine,
   StatusPill,
@@ -59,6 +60,14 @@ export function ShortsReelsFeed({
   const [activeId, setActiveId] = useState(initialProductId);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [reportProductId, setReportProductId] = useState<string | null>(null);
+  const [reportSent, setReportSent] = useState(false);
+  const [contactHint, setContactHint] = useState<string | null>(null);
+
+  function showContactHint(msg: string) {
+    setContactHint(msg);
+    window.setTimeout(() => setContactHint(null), 2200);
+  }
 
   useEffect(() => {
     const target = itemRefs.current.get(initialProductId);
@@ -151,7 +160,7 @@ export function ShortsReelsFeed({
               <div className="pointer-events-none absolute inset-x-0 bottom-0 h-72 bg-gradient-to-t from-black/90 via-black/55 to-transparent" />
 
               <div className="absolute right-3 bottom-6 z-20 flex flex-col items-center gap-3">
-                {seller.zalo_phone && (
+                {seller.zalo_phone ? (
                   <a
                     href={buildZaloDeepLink(seller.zalo_phone, product, shareUrl)}
                     target="_blank"
@@ -161,9 +170,18 @@ export function ShortsReelsFeed({
                   >
                     <MessageCircle className="h-5 w-5" />
                   </a>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => showContactHint('Chủ shop chưa gắn số Zalo (Demo CTA)')}
+                    aria-label="Nhắn qua Zalo"
+                    className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--accent-primary)] text-[var(--accent-foreground)] shadow-lg active:scale-95"
+                  >
+                    <MessageCircle className="h-5 w-5" />
+                  </button>
                 )}
 
-                {seller.messenger_link && (
+                {seller.messenger_link ? (
                   <a
                     href={buildMessengerLink(seller.messenger_link)}
                     target="_blank"
@@ -173,6 +191,15 @@ export function ShortsReelsFeed({
                   >
                     <Send className="h-5 w-5" />
                   </a>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => showContactHint('Chủ shop chưa gắn link Messenger (Demo CTA)')}
+                    aria-label="Nhắn qua Messenger"
+                    className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--bg-overlay)] text-[var(--text-primary)] backdrop-blur-sm active:scale-95"
+                  >
+                    <Send className="h-5 w-5" />
+                  </button>
                 )}
 
                 <button
@@ -186,6 +213,18 @@ export function ShortsReelsFeed({
                   ) : (
                     <Share2 className="h-5 w-5" />
                   )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReportSent(false);
+                    setReportProductId(product.id);
+                  }}
+                  aria-label="Báo cáo bài đăng"
+                  className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--bg-overlay)] text-[var(--text-secondary)] backdrop-blur-sm hover:text-[var(--status-sold)] active:scale-95"
+                >
+                  <Flag className="h-5 w-5" />
                 </button>
 
                 <InfoTrigger
@@ -247,6 +286,41 @@ export function ShortsReelsFeed({
           );
         })}
       </div>
+
+      {contactHint && (
+        <div className="fixed top-16 right-4 left-4 z-[90] mx-auto max-w-[360px] rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] px-3 py-2 text-center text-[var(--text-sm)] text-[var(--text-primary)] shadow-lg">
+          {contactHint}
+        </div>
+      )}
+
+      <BottomDrawer
+        open={Boolean(reportProductId)}
+        onClose={() => setReportProductId(null)}
+        title="Báo cáo bài đăng"
+      >
+        {reportSent ? (
+          <p className="py-2 text-[var(--text-base)] text-[var(--accent-primary)]">
+            Đã ghi nhận báo cáo của bạn. Cảm ơn bạn đã giúp cộng đồng an toàn hơn!
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {[
+              'Hàng giả, hàng nhái hoặc vi phạm bản quyền',
+              'Thông tin, hình ảnh sai lệch thực tế',
+              'Mặt hàng cấm hoặc nội dung không phù hợp',
+            ].map((reason) => (
+              <button
+                key={reason}
+                type="button"
+                onClick={() => setReportSent(true)}
+                className="flex min-h-[44px] w-full items-center rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] px-3 text-left text-[var(--text-sm)] text-[var(--text-primary)] hover:bg-white/10"
+              >
+                {reason}
+              </button>
+            ))}
+          </div>
+        )}
+      </BottomDrawer>
     </div>
   );
 }

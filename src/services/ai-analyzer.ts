@@ -69,8 +69,23 @@ async function finalizeAnalysis(
     }
   }
 
+  const knownShots = new Map(
+    [...(existing?.recommended_shots ?? []), ...parsed.new_recommended_shots].map((s) => [
+      s.id.toLowerCase(),
+      s,
+    ])
+  );
+
+  const normalizedResult = productAnalysisResultSchema.parse(parsed);
+  normalizedResult.missing_shots = normalizedResult.missing_shots.map((shot) => {
+    const matched =
+      knownShots.get(shot.id.toLowerCase()) ??
+      knownShots.get(shot.label.trim().toLowerCase());
+    return matched ?? shot;
+  });
+
   return {
-    analysis: productAnalysisResultSchema.parse(parsed),
+    analysis: normalizedResult,
     definitions,
   };
 }
@@ -97,7 +112,7 @@ export async function analyzeProductImagesWithSchema(
     '1. Nếu sản phẩm khớp danh mục đã có, dùng chính xác slug đó và điền các key thuộc tính chuẩn vào "attributes".',
     '2. Nếu là loại đồ hoàn toàn mới, tạo slug tiếng Anh kebab-case và cung cấp bộ thuộc tính chuẩn trong "new_attribute_definitions" cùng "new_recommended_shots".',
     '3. Đánh giá độ mới (0-100), ghi ngắn gọn vết trầy xước quan sát được.',
-    '4. Kiểm tra các góc ảnh quan trọng còn thiếu so với recommended_shots để liệt kê vào "missing_shots".',
+    '4. Kiểm tra các góc ảnh quan trọng còn thiếu so với recommended_shots để liệt kê vào "missing_shots" dạng object tiếng Việt: [{"id":"...","label":"Nhãn tiếng Việt","reason":"Lý do tiếng Việt"}].',
     '5. Ước tính khoảng giá đồ cũ tại Việt Nam (VNĐ): suggested_price_min và suggested_price_max.',
     '6. Viết "ai_caption" tiếng Việt ngắn gọn, tự nhiên để đăng bán Facebook/Zalo.',
     'JSON: { category_slug, category_display_name, title, brand, condition_percent, condition_notes, attributes, missing_shots, suggested_price_min, suggested_price_max, ai_caption, new_attribute_definitions, new_recommended_shots }.',

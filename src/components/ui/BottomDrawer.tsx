@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 interface BottomDrawerProps {
@@ -21,11 +22,11 @@ export function BottomDrawer({ open, onClose, title, children }: BottomDrawerPro
     return () => window.removeEventListener('keydown', handleKey);
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!open || typeof document === 'undefined') return null;
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/65 backdrop-blur-xs"
+      className="fixed inset-0 z-[100] flex items-end justify-center bg-black/65 backdrop-blur-xs"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -54,6 +55,7 @@ export function BottomDrawer({ open, onClose, title, children }: BottomDrawerPro
         </div>
         <div className="text-[var(--text-base)] text-[var(--text-secondary)]">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
