@@ -76,25 +76,7 @@ export function DynamicProductEditor({
       }
     }
     void load();
-    function handlePrintTag() {
-    if (!product) return;
-    const attributeLabels: Record<string, string> = {};
-    definitions.forEach((d) => {
-      attributeLabels[d.key] = d.label;
-    });
-    openPrintablePriceTag({
-      id: product.id,
-      title: product.title,
-      listed_price: product.listed_price,
-      condition_percent: product.condition_percent,
-      condition_notes: product.condition_notes,
-      attributes: product.attributes,
-      attributeLabels,
-      shopName: shopName ?? (username ? `@${username}` : APP_CONFIG.name),
-    });
-  }
-
-  return () => {
+    return () => {
       cancelled = true;
     };
   }, [productId]);
