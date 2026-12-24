@@ -2,11 +2,13 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Plus, Share2, Check } from 'lucide-react';
+import { Plus, Printer, Share2, Check } from 'lucide-react';
 import { APP_CONFIG } from '@/config/app.config';
 import type { PlanId } from '@/config/plans.config';
 import { openPrintableBatchTags } from '@/lib/print-tag';
 import {
+  ActionButton,
+  BottomDrawer,
   BottomNav,
   InfoTrigger,
   LegalComplianceInfo,
@@ -58,22 +60,31 @@ export function SellerHomeFeed({
   const [selectedId, setSelectedId] = useState<string | null>(initialEditId);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [copiedShop, setCopiedShop] = useState(false);
+  const [printDrawerOpen, setPrintDrawerOpen] = useState(false);
+  const [selectedPrintIds, setSelectedPrintIds] = useState<string[]>([]);
   const { pendingCount, latestReady, dismissReady } = useQueueRealtime(userId, username);
 
-  async function handleShareShop() {
-    if (!username) return;
-    await navigator.clipboard.writeText(`${window.location.origin}/${username}`);
-    setCopiedShop(true);
-    window.setTimeout(() => setCopiedShop(false), 1800);
+  const printableProducts = products.filter((p) => p.queue_status === 'ready');
+
+  function openPrintPicker() {
+    setSelectedPrintIds(
+      printableProducts.filter((p) => p.sale_status === 'available').map((p) => p.id)
+    );
+    setPrintDrawerOpen(true);
   }
 
-  function handleBatchPrint() {
-    const available = products.filter(
-      (p) => p.queue_status === 'ready' && p.sale_status === 'available'
+  function togglePrintId(id: string) {
+    setSelectedPrintIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
     );
-    if (available.length === 0) return;
+  }
+
+  function handleConfirmBatchPrint() {
+    const chosen = printableProducts.filter((p) => selectedPrintIds.includes(p.id));
+    if (chosen.length === 0) return;
+    setPrintDrawerOpen(false);
     openPrintableBatchTags(
-      available.map((p) => ({
+      chosen.map((p) => ({
         id: p.id,
         title: p.title,
         listed_price: p.listed_price,
@@ -81,6 +92,13 @@ export function SellerHomeFeed({
         shopName: displayName ?? (username ? `@${username}` : APP_CONFIG.name),
       }))
     );
+  }
+
+  async function handleShareShop() {
+    if (!username) return;
+    await navigator.clipboard.writeText(`${window.location.origin}/${username}`);
+    setCopiedShop(true);
+    window.setTimeout(() => setCopiedShop(false), 1800);
   }
 
   return (
@@ -117,11 +135,7 @@ export function SellerHomeFeed({
             isAdmin={isAdmin}
             planId={planId}
             username={username}
-            onBatchPrint={
-              products.some((p) => p.queue_status === 'ready' && p.sale_status === 'available')
-                ? handleBatchPrint
-                : undefined
-            }
+            onBatchPrint={printableProducts.length > 0 ? openPrintPicker : undefined}
           />
           <InfoTrigger
             title="Thông tin & Pháp lý"
@@ -221,6 +235,87 @@ export function SellerHomeFeed({
           setProducts((prev) => prev.filter((p) => p.id !== deletedId));
         }}
       />
+
+      <BottomDrawer
+        open={printDrawerOpen}
+        onClose={() => setPrintDrawerOpen(false)}
+        title="Chọn sản phẩm cần in"
+      >
+        <div className="space-y-3">
+          <div className="flex items-center justify-between text-[13px]">
+            <span className="text-[var(--text-secondary)]">
+              Đã chọn <strong className="text-white">{selectedPrintIds.length}</strong> /{' '}
+              {printableProducts.length} món
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                setSelectedPrintIds(
+                  selectedPrintIds.length === printableProducts.length
+                    ? []
+                    : printableProducts.map((p) => p.id)
+                )
+              }
+              className="font-semibold text-[var(--accent-primary)]"
+            >
+              {selectedPrintIds.length === printableProducts.length ? 'Bỏ chọn hết' : 'Chọn tất cả'}
+            </button>
+          </div>
+
+          <div className="max-h-[48dvh] space-y-1.5 overflow-y-auto pr-1">
+            {printableProducts.map((item) => {
+              const checked = selectedPrintIds.includes(item.id);
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => togglePrintId(item.id)}
+                  className={`flex w-full items-center gap-3 rounded-[var(--radius-sm)] border p-2 text-left transition-colors ${
+                    checked
+                      ? 'border-[var(--accent-primary)] bg-[var(--bg-elevated)]'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]'
+                  }`}
+                >
+                  <span
+                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px] border ${
+                      checked
+                        ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-white'
+                        : 'border-white/30'
+                    }`}
+                  >
+                    {checked && <Check className="h-3.5 w-3.5" />}
+                  </span>
+                  {item.images[0] && (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                      src={item.images[0].url}
+                      alt={item.title ?? ''}
+                      className="h-10 w-10 shrink-0 rounded-[6px] object-cover"
+                    />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[14px] font-semibold text-white">
+                      {item.title ?? 'Sản phẩm 2nd'}
+                    </p>
+                    <p className="text-[12px] text-[var(--accent-primary)]">
+                      {formatVnd(item.listed_price)}
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          <ActionButton
+            fullWidth
+            onClick={handleConfirmBatchPrint}
+            disabled={selectedPrintIds.length === 0}
+          >
+            <Printer className="h-4 w-4" />
+            In {selectedPrintIds.length} phiếu tem
+          </ActionButton>
+        </div>
+      </BottomDrawer>
 
       <BottomNav isAuthenticated={Boolean(userId)} />
     </div>
