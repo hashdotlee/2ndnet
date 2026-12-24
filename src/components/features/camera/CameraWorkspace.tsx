@@ -17,19 +17,26 @@ interface CameraWorkspaceProps {
   supabaseConfigured: boolean;
 }
 
-function toDraft(analysis: ProductAnalysisResult): LocalDraft {
+function toDraft(analysis: ProductAnalysisResult, prev?: LocalDraft | null): LocalDraft {
   return {
-    category_slug: analysis.category_slug,
-    title: analysis.title,
-    brand: analysis.brand,
-    condition_percent: analysis.condition_percent,
-    condition_notes: analysis.condition_notes,
-    listed_price: analysis.suggested_price_min,
-    suggested_price_min: analysis.suggested_price_min,
-    suggested_price_max: analysis.suggested_price_max,
-    ai_caption: analysis.ai_caption,
-    attributes: analysis.attributes,
-    missing_shots: analysis.missing_shots,
+    category_slug: analysis.category_slug || prev?.category_slug || null,
+    title: analysis.title || prev?.title || '',
+    brand: analysis.brand || prev?.brand || '',
+    condition_percent: analysis.condition_percent ?? prev?.condition_percent ?? 90,
+    condition_notes: analysis.condition_notes || prev?.condition_notes || '',
+    listed_price:
+      analysis.suggested_price_min > 0
+        ? analysis.suggested_price_min
+        : (prev?.listed_price ?? null),
+    quantity: prev?.quantity ?? 1,
+    suggested_price_min: analysis.suggested_price_min || prev?.suggested_price_min || null,
+    suggested_price_max: analysis.suggested_price_max || prev?.suggested_price_max || null,
+    ai_caption: analysis.ai_caption || prev?.ai_caption || '',
+    attributes: { ...(prev?.attributes ?? {}), ...analysis.attributes },
+    missing_shots:
+      analysis.missing_shots.length > 0
+        ? analysis.missing_shots
+        : (prev?.missing_shots ?? []),
   };
 }
 
@@ -40,6 +47,7 @@ const EMPTY_MANUAL_DRAFT: LocalDraft = {
   condition_percent: 90,
   condition_notes: '',
   listed_price: null,
+  quantity: 1,
   suggested_price_min: null,
   suggested_price_max: null,
   ai_caption: '',
@@ -109,7 +117,20 @@ export function CameraWorkspace({ userId, supabaseConfigured }: CameraWorkspaceP
     const res = await fetch('/api/ai/parse-text', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text }),
+      body: JSON.stringify({
+        text,
+        existing: draft
+          ? {
+              category_slug: draft.category_slug,
+              title: draft.title,
+              brand: draft.brand,
+              condition_percent: draft.condition_percent,
+              listed_price: draft.listed_price,
+              ai_caption: draft.ai_caption,
+              attributes: draft.attributes,
+            }
+          : null,
+      }),
     });
     const raw = await res.text();
     const json = raw
@@ -126,8 +147,10 @@ export function CameraWorkspace({ userId, supabaseConfigured }: CameraWorkspaceP
       return;
     }
 
-    setDraft(toDraft(json.analysis));
-    setDefinitions(json.definitions ?? []);
+    setDraft((prev) => toDraft(json.analysis!, prev));
+    if (json.definitions && json.definitions.length > 0) {
+      setDefinitions(json.definitions);
+    }
     setStatus('ready');
     setTopPercent(62);
   }

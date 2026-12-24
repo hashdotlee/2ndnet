@@ -224,23 +224,44 @@ export async function analyzeProductImages(
   return analysis;
 }
 
+export interface ExistingDraftContext {
+  category_slug?: string | null;
+  title?: string;
+  brand?: string;
+  condition_percent?: number | null;
+  listed_price?: number | null;
+  ai_caption?: string;
+  attributes?: Record<string, unknown>;
+}
+
 export async function parseNaturalLanguageProduct(
   rawInput: string,
-  sellerId?: string
+  sellerId?: string,
+  existingDraft?: ExistingDraftContext | null
 ): Promise<AnalysisWithSchema> {
   const schemas = await loadSchemaCatalog();
+  const hasExisting = Boolean(existingDraft && (existingDraft.title || existingDraft.ai_caption));
   const prompt = [
-    'Bạn là trợ lý chuyển đổi mô tả bán đồ cũ bằng ngôn ngữ tự nhiên tiếng Việt thành dữ liệu có cấu trúc.',
+    hasExisting
+      ? 'Bạn là trợ lý CẬP NHẬT BỔ SUNG thông tin sản phẩm đồ cũ dựa trên dữ liệu AI đã phân tích sẵn.'
+      : 'Bạn là trợ lý chuyển đổi mô tả bán đồ cũ bằng ngôn ngữ tự nhiên tiếng Việt thành dữ liệu có cấu trúc.',
     'Trả về DUY NHẤT một JSON hợp lệ (không markdown).',
     `Danh mục chuẩn hiện có: ${buildCatalogPrompt(schemas)}`,
+    hasExisting
+      ? `Dữ liệu sản phẩm hiện tại (GIỮ NGUYÊN những trường không bị người dùng yêu cầu sửa): ${JSON.stringify(existingDraft)}`
+      : '',
     'Quy tắc:',
-    '1. Khớp danh mục phù hợp nhất (hoặc tạo mới nếu chưa có) và trích xuất toàn bộ thông số vào "attributes" theo đúng key chuẩn.',
-    '2. Trích xuất tên sản phẩm (title), hãng (brand), độ mới (condition_percent, mặc định 90 nếu không nêu), ghi chú tình trạng, giá bán dự kiến (suggested_price_min/max theo giá người dùng nêu hoặc ước tính thị trường VNĐ).',
-    '3. Viết lại "ai_caption" gọn đẹp, hấp dẫn để đăng bán.',
+    hasExisting
+      ? '1. Giữ nguyên category_slug, title, brand, attributes, giá và mô tả cũ; CHỈ chỉnh sửa hoặc nối thêm các thông tin/thuộc tính mới mà người dùng vừa bổ sung.'
+      : '1. Khớp danh mục phù hợp nhất (hoặc tạo mới nếu chưa có) và trích xuất toàn bộ thông số vào "attributes" theo đúng key chuẩn.',
+    '2. Trích xuất tên sản phẩm (title), hãng (brand), độ mới (condition_percent), ghi chú tình trạng, giá bán dự kiến (suggested_price_min/max).',
+    '3. Cập nhật "ai_caption" mượt mà bao gồm cả thông tin cũ lẫn chi tiết mới bổ sung.',
     '4. Để "missing_shots" là mảng rỗng [].',
-    `Mô tả tự nhiên của người dùng: "${rawInput}"`,
+    `Nội dung người dùng vừa nhập: "${rawInput}"`,
     'JSON: { category_slug, category_display_name, title, brand, condition_percent, condition_notes, attributes, missing_shots, suggested_price_min, suggested_price_max, ai_caption, new_attribute_definitions, new_recommended_shots }.',
-  ].join('\n');
+  ]
+    .filter(Boolean)
+    .join('\n');
 
   const ai = createGeminiClient();
   const response = await ai.models.generateContent({
@@ -255,6 +276,6 @@ export async function parseNaturalLanguageProduct(
   return finalizeAnalysis(response.text?.trim(), schemas, {
     scope: 'seller',
     sellerId,
-    fallbackText: rawInput,
+    fallbackText: existingDraft?.title || rawInput,
   });
 }
