@@ -1,0 +1,232 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { Camera, Check, Copy, Download } from 'lucide-react';
+import { ActionButton, BottomDrawer, InfoTrigger } from '@/components/ui';
+import { compressImageToWebP } from '@/lib/image-compressor';
+import { buildSharePayload } from '@/lib/links';
+import { downloadAutoCardImage } from '@/lib/auto-card';
+import type { AttributeDefinition, RecommendedShot } from '@/schemas/category.schema';
+import type { ProductImage } from '@/schemas/product.schema';
+import { DynamicAttributeFields } from './DynamicAttributeFields';
+
+interface EditableProduct {
+  id: string;
+  title: string | null;
+  condition_percent: number | null;
+  condition_notes: string | null;
+  listed_price: number | null;
+  ai_caption: string | null;
+  images: ProductImage[];
+  attributes: Record<string, string | number | string[]>;
+  missing_shots: RecommendedShot[];
+}
+
+interface DynamicProductEditorProps {
+  productId: string | null;
+  username: string | null;
+  onClose: () => void;
+  onSaved: (updated: EditableProduct) => void;
+}
+
+export function DynamicProductEditor({
+  productId,
+  username,
+  onClose,
+  onSaved,
+}: DynamicProductEditorProps) {
+  const fileRef = useRef<HTMLInputElement | null>(null);
+  const [activeShotId, setActiveShotId] = useState<string | null>(null);
+  const [product, setProduct] = useState<EditableProduct | null>(null);
+  const [definitions, setDefinitions] = useState<AttributeDefinition[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [appending, setAppending] = useState(false);
+
+  useEffect(() => {
+    if (!productId) {
+      setProduct(null);
+      return;
+    }
+    let cancelled = false;
+    async function load() {
+      const res = await fetch(`/api/products/${productId}`);
+      const json = (await res.json()) as {
+        ok: boolean;
+        product?: EditableProduct;
+        schema?: { attribute_definitions?: AttributeDefinition[] } | null;
+      };
+      if (!cancelled && json.ok && json.product) {
+        setProduct(json.product);
+        setDefinitions(json.schema?.attribute_definitions ?? []);
+      }
+    }
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [productId]);
+
+  async function handleSave() {
+    if (!product) return;
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/products/${product.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: product.title ?? undefined,
+          listed_price: product.listed_price,
+          condition_percent: product.condition_percent ?? undefined,
+          condition_notes: product.condition_notes ?? undefined,
+          ai_caption: product.ai_caption ?? undefined,
+          attributes: product.attributes,
+        }),
+      });
+      const json = (await res.json()) as { ok: boolean; product?: EditableProduct };
+      if (json.ok && json.product) {
+        onSaved(json.product);
+        onClose();
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleAppendShot(file: File) {
+    if (!product) return;
+    setAppending(true);
+    try {
+      const compressed = await compressImageToWebP(file);
+      const fd = new FormData();
+      fd.append('images', compressed);
+      if (activeShotId) fd.append('shotId', activeShotId);
+      await fetch(`/api/products/${product.id}/append-photos`, { method: 'POST', body: fd });
+      onClose();
+    } finally {
+      setAppending(false);
+      setActiveShotId(null);
+    }
+  }
+
+  async function handleCopyShare() {
+    if (!product) return;
+    await navigator.clipboard.writeText(buildSharePayload(product, window.location.origin, username));
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1800);
+  }
+
+  return (
+    <BottomDrawer open={Boolean(productId)} onClose={onClose} title={product?.title ?? 'Đang tải...'}>
+      {product && (
+        <div className="max-h-[72dvh] space-y-4 overflow-y-auto pr-1">
+          <div className="flex items-center gap-2">
+            <ActionButton variant="surface" fullWidth onClick={() => void handleCopyShare()}>
+              {copied ? <Check className="h-4 w-4 text-[var(--accent-primary)]" /> : <Copy className="h-4 w-4" />}
+              {copied ? 'Đã copy' : 'Copy bài + Link'}
+            </ActionButton>
+            {product.images[0] && (
+              <ActionButton
+                variant="surface"
+                onClick={() =>
+                  void downloadAutoCardImage({
+                    imageUrl: product.images[0]!.url,
+                    title: product.title ?? 'Sản phẩm 2nd',
+                    conditionPercent: product.condition_percent,
+                    listedPrice: product.listed_price,
+                  })
+                }
+                aria-label="Tải ảnh Auto-Card có tag giá"
+              >
+                <Download className="h-4 w-4" />
+              </ActionButton>
+            )}
+          </div>
+
+          {product.missing_shots.length > 0 && (
+            <div className="flex items-center justify-between rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] px-3 py-2">
+              <div className="flex items-center gap-1">
+                <span className="text-[var(--text-sm)] font-medium text-[var(--text-primary)]">
+                  Gợi ý thêm {product.missing_shots.length} góc ảnh
+                </span>
+                <InfoTrigger
+                  title="Góc chụp nên bổ sung"
+                  content={
+                    <ul className="space-y-2 text-[var(--text-sm)]">
+                      {product.missing_shots.map((s) => (
+                        <li key={s.id}>
+                          <strong className="text-[var(--text-primary)]">{s.label}:</strong> {s.reason}
+                        </li>
+                      ))}
+                    </ul>
+                  }
+                />
+              </div>
+              <button
+                type="button"
+                disabled={appending}
+                onClick={() => {
+                  setActiveShotId(product.missing_shots[0]?.id ?? null);
+                  fileRef.current?.click();
+                }}
+                className="inline-flex h-[var(--touch-target)] items-center gap-1.5 rounded-[var(--radius-sm)] bg-[var(--accent-primary)] px-3 text-[var(--text-xs)] font-semibold text-[var(--accent-foreground)]"
+              >
+                <Camera className="h-4 w-4" />
+                {appending ? 'Đang gửi' : 'Chụp bù'}
+              </button>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) void handleAppendShot(file);
+                  e.target.value = '';
+                }}
+              />
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block space-y-1">
+              <span className="text-[var(--text-sm)] text-[var(--text-secondary)]">Giá bán (VNĐ)</span>
+              <input
+                type="number"
+                value={product.listed_price ?? ''}
+                onChange={(e) =>
+                  setProduct({ ...product, listed_price: e.target.value ? Number(e.target.value) : null })
+                }
+                className="min-h-[44px] w-full rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 text-[var(--text-base)] text-[var(--text-primary)]"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-[var(--text-sm)] text-[var(--text-secondary)]">Độ mới (%)</span>
+              <input
+                type="number"
+                min={0}
+                max={100}
+                value={product.condition_percent ?? ''}
+                onChange={(e) =>
+                  setProduct({ ...product, condition_percent: e.target.value ? Number(e.target.value) : null })
+                }
+                className="min-h-[44px] w-full rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 text-[var(--text-base)] text-[var(--text-primary)]"
+              />
+            </label>
+          </div>
+
+          <DynamicAttributeFields
+            definitions={definitions}
+            values={product.attributes ?? {}}
+            onChange={(attributes) => setProduct({ ...product, attributes })}
+          />
+
+          <ActionButton fullWidth onClick={() => void handleSave()} disabled={saving}>
+            {saving ? 'Đang lưu...' : 'Lưu thay đổi'}
+          </ActionButton>
+        </div>
+      )}
+    </BottomDrawer>
+  );
+}

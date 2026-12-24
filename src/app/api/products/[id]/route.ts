@@ -1,0 +1,83 @@
+import { NextResponse } from 'next/server';
+import { z } from 'zod';
+import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { productAttributeValueSchema } from '@/schemas/product.schema';
+
+const updateProductSchema = z.object({
+  title: z.string().min(1).max(160).optional(),
+  brand: z.string().max(80).optional(),
+  condition_percent: z.number().int().min(0).max(100).optional(),
+  condition_notes: z.string().max(600).optional(),
+  listed_price: z.number().int().nonnegative().nullable().optional(),
+  ai_caption: z.string().max(2000).optional(),
+  attributes: z.record(z.string(), productAttributeValueSchema).optional(),
+});
+
+export async function GET(
+  _request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const { id } = await context.params;
+  const supabase = await createSupabaseServerClient();
+  if (!supabase) {
+    return NextResponse.json({ ok: false, message: 'Chưa cấu hình Supabase.' }, { status: 503 });
+  }
+
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) {
+    return NextResponse.json({ ok: false, message: 'Vui lòng đăng nhập.' }, { status: 401 });
+  }
+
+  const { data: product, error } = await supabase
+    .from('products')
+    .select('*')
+    .eq('id', id)
+    .eq('seller_id', user.id)
+    .single();
+
+  if (error || !product) {
+    return NextResponse.json({ ok: false, message: 'Không tìm thấy sản phẩm.' }, { status: 404 });
+  }
+
+  const categorySlug = (product as { category_slug?: string | null }).category_slug;
+  const { data: schema } = categorySlug
+    ? await supabase.from('category_schemas').select('*').eq('slug', categorySlug).single()
+    : { data: null };
+
+  return NextResponse.json({ ok: true, product, schema });
+}
+
+export async function PATCH(
+  request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const { id } = await context.params;
+  const supabase = await createSupabaseServerClient();
+  if (!supabase) {
+    return NextResponse.json({ ok: false, message: 'Chưa cấu hình Supabase.' }, { status: 503 });
+  }
+
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) {
+    return NextResponse.json({ ok: false, message: 'Vui lòng đăng nhập.' }, { status: 401 });
+  }
+
+  const parsed = updateProductSchema.safeParse(await request.json());
+  if (!parsed.success) {
+    return NextResponse.json({ ok: false, message: 'Dữ liệu cập nhật không hợp lệ.' }, { status: 400 });
+  }
+
+  const { data, error } = await supabase
+    .from('products')
+    .update(parsed.data)
+    .eq('id', id)
+    .eq('seller_id', user.id)
+    .select('*')
+    .single();
+
+  if (error || !data) {
+    return NextResponse.json({ ok: false, message: error?.message ?? 'Cập nhật thất bại.' }, { status: 500 });
+  }
+
+  return NextResponse.json({ ok: true, product: data });
+}
