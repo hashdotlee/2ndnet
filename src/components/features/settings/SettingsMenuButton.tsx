@@ -1,8 +1,9 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Globe, LogOut, Settings } from 'lucide-react';
+import { Crown, Globe, LogOut, Settings, ShieldCheck } from 'lucide-react';
 import { ActionButton, BottomDrawer } from '@/components/ui';
 import { useWebSearchSetting } from '@/hooks/useWebSearchSetting';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -77,6 +78,25 @@ export function SettingsMenuButton({
                 }`}
               />
             </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <Link
+              href="/pricing"
+              onClick={() => setOpen(false)}
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--radius-md)] bg-[var(--accent-primary)] px-3 text-[14px] font-semibold text-white"
+            >
+              <Crown className="h-4 w-4" />
+              Gói &amp; Coupon
+            </Link>
+            <Link
+              href="/admin"
+              onClick={() => setOpen(false)}
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 text-[14px] font-semibold text-white"
+            >
+              <ShieldCheck className="h-4 w-4 text-[var(--accent-primary)]" />
+              Admin
+            </Link>
           </div>
 
           {isAuthenticated && username !== undefined && (
