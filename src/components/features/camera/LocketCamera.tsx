@@ -39,9 +39,19 @@ export function LocketCamera({ onEnqueued, disabled = false }: LocketCameraProps
 
     try {
       const res = await fetch('/api/products/enqueue', { method: 'POST', body: formData });
-      const payload = (await res.json()) as { ok: boolean; productId?: string; message?: string };
-      if (!res.ok || !payload.ok || !payload.productId) {
-        throw new Error(payload.message ?? 'Không thể đẩy vào hàng đợi.');
+      const raw = await res.text();
+      let payload: { ok?: boolean; productId?: string; message?: string } | null = null;
+      if (raw) {
+        try {
+          payload = JSON.parse(raw) as { ok?: boolean; productId?: string; message?: string };
+        } catch {
+          payload = null;
+        }
+      }
+      if (!res.ok || !payload?.ok || !payload.productId) {
+        throw new Error(
+          payload?.message ?? `Không thể đẩy vào hàng đợi (HTTP ${res.status}).`
+        );
       }
       clearPhotos();
       onEnqueued?.(payload.productId);
