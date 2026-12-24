@@ -7,6 +7,7 @@ interface UseImagePlaybackOptions {
   intervalMs: number;
   active: boolean;
   loop?: boolean;
+  autoCompleteSingle?: boolean;
   onComplete?: () => void;
 }
 
@@ -15,6 +16,7 @@ export function useImagePlayback({
   intervalMs,
   active,
   loop = false,
+  autoCompleteSingle = false,
   onComplete,
 }: UseImagePlaybackOptions) {
   const [index, setIndex] = useState(0);
@@ -38,10 +40,27 @@ export function useImagePlayback({
   const reset = useCallback(() => setIndex(0), []);
 
   useEffect(() => {
-    if (!active || paused || safeTotal <= 1) return;
-    const timer = window.setInterval(next, intervalMs);
-    return () => window.clearInterval(timer);
-  }, [active, paused, safeTotal, intervalMs, next]);
+    if (!active) {
+      setIndex(0);
+    }
+  }, [active]);
+
+  useEffect(() => {
+    if (!active || paused) return;
+    if (safeTotal <= 1 && !autoCompleteSingle) return;
+
+    const timer = window.setTimeout(() => {
+      if (index + 1 < safeTotal) {
+        setIndex((prevIdx) => prevIdx + 1);
+      } else if (loop) {
+        setIndex(0);
+      } else {
+        onComplete?.();
+      }
+    }, intervalMs);
+
+    return () => window.clearTimeout(timer);
+  }, [active, paused, index, safeTotal, intervalMs, loop, autoCompleteSingle, onComplete]);
 
   return {
     index,

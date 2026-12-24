@@ -29,15 +29,17 @@ export function SlideshowEngine({
       ? UI_CONFIG.gallery.hoverCycleIntervalMs
       : UI_CONFIG.shorts.slideDurationMs;
 
-  const { index, setPaused, next, prev } = useImagePlayback({
+  const { index, paused, setPaused, next, prev } = useImagePlayback({
     total: images.length,
     intervalMs,
     active,
     loop: mode === 'card',
+    autoCompleteSingle: mode === 'reels',
     onComplete: mode === 'reels' ? onComplete : undefined,
   });
 
   const current = images[index] ?? images[0];
+  const showProgressBar = mode === 'reels' || images.length > 1;
 
   if (!current) {
     return (
@@ -63,17 +65,29 @@ export function SlideshowEngine({
         className="h-full w-full object-cover transition-opacity duration-300"
       />
 
-      {images.length > 1 && (
-        <div className="pointer-events-none absolute top-2 right-2 left-2 z-10 flex gap-1">
+      {showProgressBar && (
+        <div className="pointer-events-none absolute top-2 right-2 left-2 z-20 flex gap-1">
           {images.map((img, i) => (
-            <span
+            <div
               key={img.id}
-              className="h-1 flex-1 rounded-full transition-colors duration-200"
-              style={{
-                backgroundColor:
-                  i <= index ? 'var(--text-primary)' : 'rgba(255, 255, 255, 0.28)',
-              }}
-            />
+              className="h-[3px] flex-1 overflow-hidden rounded-full bg-white/25"
+            >
+              {i < index ? (
+                <div className="h-full w-full bg-white" />
+              ) : i === index && active ? (
+                <div
+                  key={`${img.id}-${index}-${active}`}
+                  className="h-full w-full origin-left bg-white"
+                  style={{
+                    animationName: 'reelProgressFill',
+                    animationDuration: `${intervalMs}ms`,
+                    animationTimingFunction: 'linear',
+                    animationFillMode: 'forwards',
+                    animationPlayState: paused ? 'paused' : 'running',
+                  }}
+                />
+              ) : null}
+            </div>
           ))}
         </div>
       )}

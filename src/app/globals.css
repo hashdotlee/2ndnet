@@ -29,3 +29,12 @@ body {
 * {
   box-sizing: border-box;
 }
+
+@keyframes reelProgressFill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
