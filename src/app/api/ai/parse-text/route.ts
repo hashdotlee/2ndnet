@@ -27,7 +27,10 @@ export async function POST(request: Request) {
       );
     }
 
-    const { analysis, definitions } = await parseNaturalLanguageProduct(parsed.data.text);
+    const { analysis, definitions } = await parseNaturalLanguageProduct(
+      parsed.data.text,
+      user.id
+    );
     return NextResponse.json({ ok: true, analysis, definitions });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Không thể phân tích mô tả lúc này.';

@@ -33,7 +33,7 @@ const normalizedMissingShotSchema = z.preprocess((val) => {
 export const productAnalysisResultSchema = z.object({
   category_slug: z.string().regex(/^[a-z0-9-]+$/).catch('other'),
   category_display_name: z.string().min(1).catch('Đồ cũ khác'),
-  title: z.string().min(1),
+  title: z.string().min(1).catch('Sản phẩm 2nd'),
   brand: z.string().catch('Không rõ'),
   condition_percent: z.coerce.number().int().min(0).max(100).catch(90),
   condition_notes: z.string().catch(''),
@@ -41,7 +41,7 @@ export const productAnalysisResultSchema = z.object({
   missing_shots: z.array(normalizedMissingShotSchema).catch([]),
   suggested_price_min: z.coerce.number().int().nonnegative().catch(0),
   suggested_price_max: z.coerce.number().int().nonnegative().catch(0),
-  ai_caption: z.string().min(1),
+  ai_caption: z.string().catch(''),
 });
 
 export type QueueStatus = z.infer<typeof queueStatusSchema>;
