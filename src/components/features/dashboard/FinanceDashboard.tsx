@@ -1,9 +1,12 @@
 'use client';
 
-import { Download } from 'lucide-react';
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { Download, LogOut } from 'lucide-react';
 import { ActionButton, BottomNav, InfoTrigger } from '@/components/ui';
 import { APP_CONFIG } from '@/config/app.config';
 import { formatVnd } from '@/lib/links';
+import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import {
   buildFinanceCsv,
   type DailyRevenuePoint,
@@ -35,6 +38,20 @@ export function FinanceDashboard({
   nextDayForecastVnd,
   rows,
 }: FinanceDashboardProps) {
+  const router = useRouter();
+  const [signingOut, setSigningOut] = useState(false);
+
+  async function handleSignOut() {
+    setSigningOut(true);
+    try {
+      const supabase = createSupabaseBrowserClient();
+      await supabase.auth.signOut();
+      router.push('/login');
+      router.refresh();
+    } finally {
+      setSigningOut(false);
+    }
+  }
   function handleExportCsv() {
     const csv = buildFinanceCsv(rows);
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -146,6 +163,17 @@ export function FinanceDashboard({
         <ActionButton variant="surface" fullWidth onClick={handleExportCsv}>
           <Download className="h-5 w-5" />
           Xuất báo cáo CSV
+        </ActionButton>
+
+        <ActionButton
+          variant="surface"
+          fullWidth
+          onClick={() => void handleSignOut()}
+          disabled={signingOut}
+          className="text-[var(--status-sold)]"
+        >
+          <LogOut className="h-5 w-5" />
+          {signingOut ? 'Đang đăng xuất...' : 'Đăng xuất'}
         </ActionButton>
       </section>
 
