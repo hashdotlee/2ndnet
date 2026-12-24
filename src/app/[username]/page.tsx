@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { APP_CONFIG } from '@/config/app.config';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { formatVnd } from '@/lib/links';
+import { buildStorefrontJsonLd } from '@/lib/jsonld';
 import { StorefrontGallery } from '@/components/features/storefront/StorefrontGallery';
 import type {
   PublicProduct,
@@ -78,12 +79,18 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
     `Gian hàng đồ 2nd của ${data.seller.display_name} trên ${APP_CONFIG.name}`;
   const image = featured?.images?.[0]?.url;
 
+  const canonicalUrl = featured
+    ? `${APP_CONFIG.url}/${username}?item=${featured.id}`
+    : `${APP_CONFIG.url}/${username}`;
+
   return {
     title,
     description,
+    alternates: { canonical: canonicalUrl },
     openGraph: {
       title,
       description,
+      url: canonicalUrl,
       images: image ? [{ url: image }] : undefined,
     },
   };
@@ -96,13 +103,26 @@ export default async function PublicStorefrontPage({ params, searchParams }: Pag
 
   if (!data) notFound();
 
+  const jsonLd = buildStorefrontJsonLd(
+    data.seller,
+    data.products,
+    data.schemaLabels,
+    item ?? null
+  );
+
   return (
-    <StorefrontGallery
-      seller={data.seller}
-      products={data.products}
-      categoryNames={data.categoryNames}
-      schemaLabels={data.schemaLabels}
-      initialItemId={item ?? null}
-    />
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      />
+      <StorefrontGallery
+        seller={data.seller}
+        products={data.products}
+        categoryNames={data.categoryNames}
+        schemaLabels={data.schemaLabels}
+        initialItemId={item ?? null}
+      />
+    </>
   );
 }
