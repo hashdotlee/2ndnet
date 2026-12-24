@@ -1,135 +1,88 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { AlertCircle, CheckCircle2, Loader2, RotateCcw, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Loader2,
+  PenLine,
+  RotateCcw,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
 import { ActionButton, StatusPill } from '@/components/ui';
 import { DynamicAttributeFields } from '@/components/features/inventory/DynamicAttributeFields';
-import type { AttributeDefinition } from '@/schemas/category.schema';
+import type { AttributeDefinition, RecommendedShot } from '@/schemas/category.schema';
 
-interface DraftProduct {
-  id: string;
-  queue_status: 'queued' | 'processing' | 'ready' | 'failed';
-  title: string | null;
+export interface LocalDraft {
+  category_slug: string | null;
+  title: string;
+  brand: string;
   condition_percent: number | null;
-  condition_notes: string | null;
+  condition_notes: string;
   listed_price: number | null;
-  ai_caption: string | null;
+  suggested_price_min: number | null;
+  suggested_price_max: number | null;
+  ai_caption: string;
   attributes: Record<string, string | number | string[]>;
+  missing_shots: RecommendedShot[];
 }
 
 interface AnalysisReviewPanelProps {
-  productId: string | null;
-  onPublished: (productId: string, title: string) => void;
-  onDiscarded: () => void;
+  status: 'idle' | 'analyzing' | 'ready' | 'failed';
+  draft: LocalDraft | null;
+  definitions: AttributeDefinition[];
+  errorMessage: string | null;
+  publishing: boolean;
+  onDraftChange: (next: LocalDraft) => void;
+  onRetry: () => void;
+  onManualMode: () => void;
+  onParseNaturalText: (text: string) => Promise<void>;
+  onPublish: () => void;
+  onDiscard: () => void;
 }
 
 export function AnalysisReviewPanel({
-  productId,
-  onPublished,
-  onDiscarded,
+  status,
+  draft,
+  definitions,
+  errorMessage,
+  publishing,
+  onDraftChange,
+  onRetry,
+  onManualMode,
+  onParseNaturalText,
+  onPublish,
+  onDiscard,
 }: AnalysisReviewPanelProps) {
-  const [draft, setDraft] = useState<DraftProduct | null>(null);
-  const [definitions, setDefinitions] = useState<AttributeDefinition[]>([]);
-  const [busy, setBusy] = useState(false);
+  const [naturalText, setNaturalText] = useState('');
+  const [parsingText, setParsingText] = useState(false);
 
-  useEffect(() => {
-    if (!productId) {
-      setDraft(null);
-      setDefinitions([]);
-      return;
-    }
-
-    let cancelled = false;
-    let timer: number | undefined;
-
-    async function fetchStatus() {
-      const res = await fetch(`/api/products/${productId}`);
-      if (!res.ok || cancelled) return;
-      const json = (await res.json()) as {
-        ok: boolean;
-        product?: DraftProduct;
-        schema?: { attribute_definitions?: AttributeDefinition[] } | null;
-      };
-      if (cancelled || !json.ok || !json.product) return;
-
-      setDraft(json.product);
-      setDefinitions(json.schema?.attribute_definitions ?? []);
-
-      if (json.product.queue_status === 'queued' || json.product.queue_status === 'processing') {
-        timer = window.setTimeout(() => void fetchStatus(), 2000);
-      }
-    }
-
-    void fetchStatus();
-    return () => {
-      cancelled = true;
-      if (timer) window.clearTimeout(timer);
-    };
-  }, [productId]);
-
-  async function handleRetry() {
-    if (!productId || busy) return;
-    setBusy(true);
+  async function handleParse() {
+    if (naturalText.trim().length < 4 || parsingText) return;
+    setParsingText(true);
     try {
-      await fetch(`/api/products/${productId}/retry`, { method: 'POST' });
-      setDraft((prev) => (prev ? { ...prev, queue_status: 'queued', condition_notes: null } : prev));
+      await onParseNaturalText(naturalText.trim());
     } finally {
-      setBusy(false);
+      setParsingText(false);
     }
   }
 
-  async function handleDiscard() {
-    if (!productId || busy) return;
-    setBusy(true);
-    try {
-      await fetch(`/api/products/${productId}`, { method: 'DELETE' });
-      onDiscarded();
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handlePublish() {
-    if (!draft || busy) return;
-    setBusy(true);
-    try {
-      const res = await fetch(`/api/products/${draft.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title: draft.title ?? undefined,
-          listed_price: draft.listed_price,
-          condition_percent: draft.condition_percent ?? undefined,
-          condition_notes: draft.condition_notes ?? undefined,
-          ai_caption: draft.ai_caption ?? undefined,
-          attributes: draft.attributes,
-        }),
-      });
-      if (res.ok) {
-        onPublished(draft.id, draft.title ?? 'Sản phẩm mới');
-      }
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  if (!productId) {
+  if (status === 'idle') {
     return (
       <div className="flex h-full items-center justify-center rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 text-center text-[var(--text-sm)] text-[var(--text-secondary)]">
-        Chụp hoặc chọn ảnh bên dưới, kết quả phân tích AI sẽ hiển thị tại đây.
+        Chụp hoặc chọn ảnh bên dưới, bấm Phân tích để xem kết quả trước khi đăng.
       </div>
     );
   }
 
-  const status = draft?.queue_status ?? 'queued';
-
-  if (status === 'queued' || status === 'processing') {
+  if (status === 'analyzing') {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-2 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 text-center">
         <Loader2 className="h-6 w-6 animate-spin text-[var(--accent-primary)]" />
-        <StatusPill status={status} />
+        <StatusPill status="processing" />
         <p className="text-[var(--text-xs)] text-[var(--text-secondary)]">
-          AI đang phân tích ảnh, nhận diện thuộc tính &amp; định giá...
+          Đang phân tích ảnh... Chưa lưu vào kho cho tới khi bạn bấm Đăng bài.
         </p>
       </div>
     );
@@ -137,23 +90,48 @@ export function AnalysisReviewPanel({
 
   if (status === 'failed') {
     return (
-      <div className="flex h-full flex-col justify-between gap-3 overflow-y-auto rounded-[var(--radius-md)] border border-[var(--status-sold)]/40 bg-[var(--bg-surface)] p-3">
-        <div className="space-y-1.5">
+      <div className="flex h-full flex-col justify-between gap-2.5 overflow-y-auto rounded-[var(--radius-md)] border border-[var(--status-sold)]/40 bg-[var(--bg-surface)] p-3">
+        <div className="space-y-2">
           <div className="flex items-center gap-1.5 text-[var(--status-sold)]">
             <AlertCircle className="h-4 w-4 shrink-0" />
-            <span className="text-[var(--text-sm)] font-semibold">Phân tích AI thất bại</span>
+            <span className="text-[var(--text-sm)] font-semibold">Phân tích ảnh thất bại</span>
           </div>
-          <p className="rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] p-2.5 font-mono text-[var(--text-xs)] text-[var(--text-secondary)] break-words">
-            {draft?.condition_notes || 'Không nhận được phản hồi hợp lệ từ Gemini API.'}
+          <p className="rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] p-2 font-mono text-[var(--text-xs)] text-[var(--text-secondary)] break-words">
+            {errorMessage || 'Không nhận được phản hồi hợp lệ từ Gemini.'}
           </p>
+
+          <div className="space-y-1.5 pt-1">
+            <textarea
+              rows={2}
+              value={naturalText}
+              onChange={(e) => setNaturalText(e.target.value)}
+              placeholder="Hoặc nhập tự nhiên: VD Máy ảnh Sony A6400 mới 95%, kèm kit 16-50, giá 15tr5..."
+              className="w-full rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-2.5 text-[var(--text-sm)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+            />
+            <div className="flex gap-2">
+              <ActionButton
+                variant="surface"
+                fullWidth
+                disabled={naturalText.trim().length < 4 || parsingText}
+                onClick={() => void handleParse()}
+              >
+                <Sparkles className="h-4 w-4 text-[var(--accent-primary)]" />
+                {parsingText ? 'Đang tách...' : 'Tự tạo thông số'}
+              </ActionButton>
+              <ActionButton variant="surface" onClick={onManualMode}>
+                <PenLine className="h-4 w-4" />
+                Nhập tay
+              </ActionButton>
+            </div>
+          </div>
         </div>
 
         <div className="flex gap-2">
-          <ActionButton fullWidth onClick={() => void handleRetry()} disabled={busy}>
+          <ActionButton fullWidth onClick={onRetry}>
             <RotateCcw className="h-4 w-4" />
-            Thử lại
+            Thử lại ảnh
           </ActionButton>
-          <ActionButton variant="surface" onClick={() => void handleDiscard()} disabled={busy}>
+          <ActionButton variant="surface" onClick={onDiscard}>
             <Trash2 className="h-4 w-4 text-[var(--status-sold)]" />
             Hủy bỏ
           </ActionButton>
@@ -163,23 +141,43 @@ export function AnalysisReviewPanel({
   }
 
   return (
-    <div className="flex h-full flex-col gap-3 overflow-y-auto rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
+    <div className="flex h-full flex-col gap-2.5 overflow-y-auto rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
       <div className="flex items-center justify-between">
         <span className="inline-flex items-center gap-1.5 text-[var(--text-sm)] font-semibold text-[var(--accent-primary)]">
           <CheckCircle2 className="h-4 w-4" />
-          Kết quả phân tích AI
+          Kiểm tra trước khi đăng
         </span>
         <StatusPill status="available" />
       </div>
 
       {draft && (
         <>
+          <div className="flex gap-1.5">
+            <input
+              type="text"
+              value={naturalText}
+              onChange={(e) => setNaturalText(e.target.value)}
+              placeholder="Nhập mô tả tự nhiên để tự điền lại..."
+              className="min-h-[40px] flex-1 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 text-[var(--text-sm)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+            />
+            <button
+              type="button"
+              disabled={naturalText.trim().length < 4 || parsingText}
+              onClick={() => void handleParse()}
+              aria-label="Tách thông số từ văn bản"
+              className="inline-flex h-[40px] shrink-0 items-center gap-1 rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] px-2.5 text-[var(--text-xs)] font-semibold text-[var(--accent-primary)] border border-[var(--border-subtle)] disabled:opacity-40"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              {parsingText ? '...' : 'Parse'}
+            </button>
+          </div>
+
           <label className="block space-y-1">
             <span className="text-[var(--text-xs)] text-[var(--text-secondary)]">Tên sản phẩm</span>
             <input
               type="text"
-              value={draft.title ?? ''}
-              onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+              value={draft.title}
+              onChange={(e) => onDraftChange({ ...draft, title: e.target.value })}
               className="min-h-[44px] w-full rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 text-[var(--text-base)] text-[var(--text-primary)]"
             />
           </label>
@@ -191,7 +189,10 @@ export function AnalysisReviewPanel({
                 type="number"
                 value={draft.listed_price ?? ''}
                 onChange={(e) =>
-                  setDraft({ ...draft, listed_price: e.target.value ? Number(e.target.value) : null })
+                  onDraftChange({
+                    ...draft,
+                    listed_price: e.target.value ? Number(e.target.value) : null,
+                  })
                 }
                 className="min-h-[44px] w-full rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 text-[var(--text-base)] text-[var(--text-primary)]"
               />
@@ -204,7 +205,7 @@ export function AnalysisReviewPanel({
                 max={100}
                 value={draft.condition_percent ?? ''}
                 onChange={(e) =>
-                  setDraft({
+                  onDraftChange({
                     ...draft,
                     condition_percent: e.target.value ? Number(e.target.value) : null,
                   })
@@ -216,27 +217,35 @@ export function AnalysisReviewPanel({
 
           <DynamicAttributeFields
             definitions={definitions}
-            values={draft.attributes ?? {}}
-            onChange={(attributes) => setDraft({ ...draft, attributes })}
+            values={draft.attributes}
+            onChange={(attributes) => onDraftChange({ ...draft, attributes })}
           />
 
           <label className="block space-y-1">
             <span className="text-[var(--text-xs)] text-[var(--text-secondary)]">Mô tả bán hàng</span>
             <textarea
               rows={2}
-              value={draft.ai_caption ?? ''}
-              onChange={(e) => setDraft({ ...draft, ai_caption: e.target.value })}
+              value={draft.ai_caption}
+              onChange={(e) => onDraftChange({ ...draft, ai_caption: e.target.value })}
               className="w-full rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-2.5 text-[var(--text-sm)] text-[var(--text-primary)]"
             />
           </label>
 
+          {errorMessage && (
+            <p className="text-[var(--text-xs)] text-[var(--status-sold)]">{errorMessage}</p>
+          )}
+
           <div className="flex gap-2 pt-1">
-            <ActionButton variant="surface" onClick={() => void handleDiscard()} disabled={busy}>
+            <ActionButton variant="surface" onClick={onDiscard} disabled={publishing}>
               <Trash2 className="h-4 w-4 text-[var(--status-sold)]" />
               Hủy bỏ
             </ActionButton>
-            <ActionButton fullWidth onClick={() => void handlePublish()} disabled={busy}>
-              {busy ? 'Đang đăng...' : 'Đăng bài'}
+            <ActionButton
+              fullWidth
+              onClick={onPublish}
+              disabled={publishing || draft.title.trim().length === 0}
+            >
+              {publishing ? 'Đang đăng...' : 'Đăng bài'}
             </ActionButton>
           </div>
         </>

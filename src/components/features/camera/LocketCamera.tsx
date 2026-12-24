@@ -1,20 +1,23 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 import { Camera, ImagePlus, RefreshCw, Send, X } from 'lucide-react';
 import { UI_CONFIG } from '@/config/ui.config';
 import { useCameraCapture } from '@/hooks/useCameraCapture';
 import { ActionButton } from '@/components/ui';
 
 interface LocketCameraProps {
-  onEnqueued?: (productId: string) => void;
+  onAnalyze: (files: File[]) => void;
+  analyzing?: boolean;
   disabled?: boolean;
 }
 
-export function LocketCamera({ onEnqueued, disabled = false }: LocketCameraProps) {
+export function LocketCamera({
+  onAnalyze,
+  analyzing = false,
+  disabled = false,
+}: LocketCameraProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const {
     videoRef,
@@ -25,41 +28,12 @@ export function LocketCamera({ onEnqueued, disabled = false }: LocketCameraProps
     captureFrame,
     appendFiles,
     removePhoto,
-    clearPhotos,
     toggleFacing,
   } = useCameraCapture();
 
-  async function handleEnqueue() {
-    if (photos.length === 0 || submitting || disabled) return;
-    setSubmitError(null);
-    setSubmitting(true);
-
-    const formData = new FormData();
-    photos.forEach((p) => formData.append('images', p.file));
-
-    try {
-      const res = await fetch('/api/products/enqueue', { method: 'POST', body: formData });
-      const raw = await res.text();
-      let payload: { ok?: boolean; productId?: string; message?: string } | null = null;
-      if (raw) {
-        try {
-          payload = JSON.parse(raw) as { ok?: boolean; productId?: string; message?: string };
-        } catch {
-          payload = null;
-        }
-      }
-      if (!res.ok || !payload?.ok || !payload.productId) {
-        throw new Error(
-          payload?.message ?? `Không thể đẩy vào hàng đợi (HTTP ${res.status}).`
-        );
-      }
-      clearPhotos();
-      onEnqueued?.(payload.productId);
-    } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : 'Lỗi kết nối.');
-    } finally {
-      setSubmitting(false);
-    }
+  function handleSend() {
+    if (photos.length === 0 || analyzing || disabled) return;
+    onAnalyze(photos.map((p) => p.file));
   }
 
   return (
@@ -93,7 +67,10 @@ export function LocketCamera({ onEnqueued, disabled = false }: LocketCameraProps
         {photos.length > 0 && (
           <div className="absolute right-3 bottom-3 left-3 flex gap-2 overflow-x-auto rounded-[var(--radius-md)] bg-[var(--bg-overlay)] p-2 backdrop-blur-sm">
             {photos.map((photo) => (
-              <div key={photo.id} className="relative h-14 w-14 shrink-0 overflow-hidden rounded-[var(--radius-sm)]">
+              <div
+                key={photo.id}
+                className="relative h-14 w-14 shrink-0 overflow-hidden rounded-[var(--radius-sm)]"
+              >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={photo.previewUrl} alt="Ảnh đã chụp" className="h-full w-full object-cover" />
                 <button
@@ -109,12 +86,6 @@ export function LocketCamera({ onEnqueued, disabled = false }: LocketCameraProps
           </div>
         )}
       </div>
-
-      {submitError && (
-        <p className="rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] px-3 py-2 text-[var(--text-sm)] text-[var(--status-sold)]">
-          {submitError}
-        </p>
-      )}
 
       <div className="flex shrink-0 items-center justify-between gap-3 pt-0.5 pb-1">
         <input
@@ -151,12 +122,12 @@ export function LocketCamera({ onEnqueued, disabled = false }: LocketCameraProps
         </button>
 
         <ActionButton
-          onClick={() => void handleEnqueue()}
-          disabled={photos.length === 0 || submitting || compressing || disabled}
+          onClick={handleSend}
+          disabled={photos.length === 0 || analyzing || compressing || disabled}
           className="min-w-[116px] rounded-full"
         >
           <Send className="h-4 w-4" />
-          {submitting ? 'Đang gửi' : `Gửi (${photos.length})`}
+          {analyzing ? 'Đang chạy' : `Phân tích (${photos.length})`}
         </ActionButton>
       </div>
     </div>
