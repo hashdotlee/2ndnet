@@ -7,6 +7,7 @@ import { APP_CONFIG } from '@/config/app.config';
 import {
   BottomNav,
   InfoTrigger,
+  LegalComplianceInfo,
   SlideshowEngine,
   StatusPill,
   type SlideshowImage,
@@ -87,12 +88,15 @@ export function SellerHomeFeed({
           )}
           <SettingsMenuButton isAuthenticated={Boolean(userId)} username={username} />
           <InfoTrigger
-            title="Gian hàng cá nhân"
+            title="Thông tin & Pháp lý"
             content={
-              <p className="text-[var(--text-sm)] leading-relaxed">
-                Bấm nút <strong>+</strong> ở thanh dưới cùng để chụp ảnh hoặc chọn loạt ảnh sản
-                phẩm mới. AI sẽ phân tích ngầm và báo ngay khi có link chia sẻ.
-              </p>
+              <div className="text-[14px] leading-relaxed">
+                <p>
+                  Bấm nút <strong className="text-white">+</strong> ở thanh dưới cùng để chụp hoặc
+                  chọn ảnh sản phẩm mới.
+                </p>
+                <LegalComplianceInfo />
+              </div>
             }
           />
         </div>

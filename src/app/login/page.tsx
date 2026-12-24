@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { AppViewport, ActionButton, InfoTrigger } from '@/components/ui';
+import { AppViewport, ActionButton, InfoTrigger, LegalComplianceInfo } from '@/components/ui';
 import { APP_CONFIG } from '@/config/app.config';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 
@@ -32,12 +32,14 @@ export default function LoginPage() {
       <header className="flex items-center justify-between">
         <span className="text-[var(--text-lg)] font-bold tracking-tight">{APP_CONFIG.name}</span>
         <InfoTrigger
-          title="Bảo mật & Dữ liệu cá nhân"
+          title="Bảo mật & Pháp lý"
           content={
-            <p className="leading-relaxed">
-              Đăng nhập chỉ dùng để tạo đường link gian hàng cá nhân và lưu kho đồ của bạn.
-              Không thu thập thông tin thanh toán.
-            </p>
+            <div className="leading-relaxed">
+              <p>
+                Đăng nhập chỉ dùng để tạo đường link gian hàng cá nhân và lưu kho đồ của bạn.
+              </p>
+              <LegalComplianceInfo />
+            </div>
           }
         />
       </header>
