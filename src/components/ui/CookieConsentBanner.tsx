@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { Cookie } from 'lucide-react';
 import { APP_CONFIG } from '@/config/app.config';
@@ -29,13 +30,13 @@ export function CookieConsentBanner() {
     setVisible(false);
   }
 
-  if (!visible) return null;
+  if (!visible || typeof document === 'undefined') return null;
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-label="Thông báo sử dụng cookie"
-      className="fixed right-3 bottom-20 left-3 z-[90] mx-auto max-w-[448px] rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-2xl"
+      className="fixed inset-x-3 bottom-3 z-[110] mx-auto max-w-[448px] rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-2xl"
     >
       <div className="flex items-start gap-2.5">
         <Cookie className="mt-0.5 h-5 w-5 shrink-0 text-[var(--accent-primary)]" />
@@ -60,6 +61,7 @@ export function CookieConsentBanner() {
           Đồng ý
         </ActionButton>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
