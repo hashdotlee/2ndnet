@@ -30,6 +30,7 @@ interface EditableProduct {
 interface DynamicProductEditorProps {
   productId: string | null;
   username: string | null;
+  shopName?: string | null;
   onClose: () => void;
   onSaved: (updated: EditableProduct) => void;
   onDeleted: (deletedId: string) => void;
@@ -38,6 +39,7 @@ interface DynamicProductEditorProps {
 export function DynamicProductEditor({
   productId,
   username,
+  shopName,
   onClose,
   onSaved,
   onDeleted,
@@ -167,6 +169,7 @@ export function DynamicProductEditor({
         title: product.title ?? 'Sản phẩm 2nd',
         conditionPercent: product.condition_percent,
         listedPrice: product.listed_price,
+        shopName: shopName ?? (username ? `@${username}` : APP_CONFIG.name),
         watermarkLink: watermarkUrl,
       });
     }

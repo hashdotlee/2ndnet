@@ -5,6 +5,7 @@ interface AutoCardInput {
   title: string;
   conditionPercent: number | null;
   listedPrice: number | null;
+  shopName?: string;
   watermarkLink?: string;
   fileName?: string;
 }
@@ -14,6 +15,7 @@ export async function downloadAutoCardImage({
   title,
   conditionPercent,
   listedPrice,
+  shopName,
   watermarkLink,
   fileName,
 }: AutoCardInput): Promise<void> {
@@ -34,6 +36,32 @@ export async function downloadAutoCardImage({
   bitmap.close();
 
   const pad = Math.round(canvas.width * 0.04);
+
+  if (shopName?.trim()) {
+    const badgeFontSize = Math.max(18, Math.round(canvas.width * 0.034));
+    ctx.font = `800 ${badgeFontSize}px sans-serif`;
+    const label = shopName.trim().slice(0, 28);
+    const textWidth = ctx.measureText(label).width;
+    const pillPadX = Math.round(badgeFontSize * 0.75);
+    const pillH = Math.round(badgeFontSize * 1.8);
+    const pillW = textWidth + pillPadX * 2;
+    const radius = Math.round(pillH / 2);
+
+    ctx.fillStyle = 'rgba(15, 15, 18, 0.82)';
+    ctx.beginPath();
+    ctx.roundRect(pad, pad, pillW, pillH, radius);
+    ctx.fill();
+
+    ctx.strokeStyle = '#10B981';
+    ctx.lineWidth = Math.max(2, Math.round(canvas.width * 0.003));
+    ctx.stroke();
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, pad + pillPadX, pad + pillH / 2);
+    ctx.textBaseline = 'alphabetic';
+  }
+
   const barHeight = Math.round(canvas.height * 0.18);
   const yStart = canvas.height - barHeight;
 
