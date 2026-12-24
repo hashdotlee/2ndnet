@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Home, Plus, User } from 'lucide-react';
+import { BarChart3, Home, Plus, User } from 'lucide-react';
 
 interface BottomNavProps {
   isAuthenticated: boolean;
@@ -11,6 +11,7 @@ interface BottomNavProps {
 export function BottomNav({ isAuthenticated }: BottomNavProps) {
   const pathname = usePathname();
   const isHome = pathname === '/';
+  const isDashboard = pathname === '/dashboard';
 
   return (
     <nav
@@ -38,12 +39,14 @@ export function BottomNav({ isAuthenticated }: BottomNavProps) {
         </Link>
 
         <Link
-          href={isAuthenticated ? '/login' : '/login'}
-          aria-label="Tài khoản"
-          className="flex h-[var(--touch-target)] min-w-[64px] flex-col items-center justify-center gap-0.5 text-[var(--text-xs)] font-medium text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)]"
+          href={isAuthenticated ? '/dashboard' : '/login'}
+          aria-label={isAuthenticated ? 'Thống kê doanh thu' : 'Đăng nhập'}
+          className={`flex h-[var(--touch-target)] min-w-[64px] flex-col items-center justify-center gap-0.5 text-[var(--text-xs)] font-medium transition-colors ${
+            isDashboard ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]'
+          }`}
         >
-          <User className="h-5 w-5" />
-          <span>{isAuthenticated ? 'Hồ sơ' : 'Đăng nhập'}</span>
+          {isAuthenticated ? <BarChart3 className="h-5 w-5" /> : <User className="h-5 w-5" />}
+          <span>{isAuthenticated ? 'Thống kê' : 'Đăng nhập'}</span>
         </Link>
       </div>
     </nav>

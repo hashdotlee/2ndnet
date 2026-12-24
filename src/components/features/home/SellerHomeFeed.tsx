@@ -167,6 +167,7 @@ export function SellerHomeFeed({
                     ...p,
                     title: updated.title,
                     listed_price: updated.listed_price,
+                    sale_status: updated.sale_status,
                     condition_percent: updated.condition_percent,
                   }
                 : p
