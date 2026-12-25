@@ -3,11 +3,12 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Crown, Globe, Link2, Lock, LogOut, Printer, Settings, ShieldCheck } from 'lucide-react';
+import { Crown, Download, Globe, Link2, Lock, LogOut, Printer, Settings, ShieldCheck } from 'lucide-react';
 import { ActionButton, BottomDrawer } from '@/components/ui';
 import { PLANS, type PlanId } from '@/config/plans.config';
 import { useWebSearchSetting } from '@/hooks/useWebSearchSetting';
 import { useIncludeLinkSetting } from '@/hooks/useIncludeLinkSetting';
+import { usePwaInstall } from '@/hooks/usePwaInstall';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { ShopSettingsCard } from '@/components/features/dashboard/ShopSettingsCard';
 import { WatermarkSettingsSection } from './WatermarkSettingsSection';
@@ -37,6 +38,8 @@ export function SettingsMenuButton({
   const [signingOut, setSigningOut] = useState(false);
   const { webSearchEnabled, toggleWebSearch } = useWebSearchSetting();
   const { includeLinkOnCopy, toggleIncludeLink } = useIncludeLinkSetting();
+  const { canPromptInstall, isIos, promptInstall } = usePwaInstall();
+  const [showIosGuide, setShowIosGuide] = useState(false);
 
   async function handleSignOut() {
     setSigningOut(true);
@@ -157,6 +160,31 @@ export function SettingsMenuButton({
               </Link>
             )}
           </div>
+
+          {(canPromptInstall || isIos) && (
+            <div className="space-y-1.5">
+              <ActionButton
+                variant="surface"
+                fullWidth
+                onClick={() => {
+                  if (canPromptInstall) {
+                    void promptInstall();
+                  } else {
+                    setShowIosGuide((v) => !v);
+                  }
+                }}
+              >
+                <Download className="h-4 w-4 text-[var(--accent-primary)]" />
+                Cài ứng dụng lên màn hình chính (PWA)
+              </ActionButton>
+              {showIosGuide && isIos && (
+                <p className="rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] px-3 py-2 text-[12px] text-[var(--text-secondary)]">
+                  Trên Safari: bấm nút <strong className="text-white">Chia sẻ</strong> (biểu tượng mũi tên lên) rồi chọn{' '}
+                  <strong className="text-white">Thêm vào MH chính</strong>.
+                </p>
+              )}
+            </div>
+          )}
 
           {onBatchPrint && (
             <ActionButton
