@@ -1,4 +1,9 @@
 import { formatVnd } from './links';
+import {
+  DEFAULT_WATERMARK_CONFIG,
+  type WatermarkBlendMode,
+  type WatermarkConfig,
+} from '@/hooks/useWatermarkSetting';
 
 interface AutoCardInput {
   imageUrl: string;
@@ -8,6 +13,210 @@ interface AutoCardInput {
   shopName?: string;
   watermarkLink?: string;
   fileName?: string;
+  watermark?: Partial<WatermarkConfig>;
+}
+
+function toCompositeOp(mode: WatermarkBlendMode): GlobalCompositeOperation {
+  if (mode === 'overlay') return 'overlay';
+  if (mode === 'soft-light') return 'soft-light';
+  return 'source-over';
+}
+
+function drawSubtleCornerWatermark(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  primaryText: string,
+  secondaryText: string,
+  metaText: string,
+  config: WatermarkConfig
+) {
+  const pad = Math.round(Math.min(width, height) * 0.04);
+  const primarySize = Math.max(16, Math.round(width * 0.032));
+  const secondarySize = Math.max(13, Math.round(width * 0.023));
+  const lineGap = Math.round(secondarySize * 0.45);
+
+  const lines: Array<{ text: string; font: string; size: number }> = [];
+  if (primaryText) {
+    lines.push({ text: primaryText, font: `700 ${primarySize}px sans-serif`, size: primarySize });
+  }
+  if (secondaryText && secondaryText !== primaryText) {
+    lines.push({
+      text: secondaryText,
+      font: `600 ${secondarySize}px sans-serif`,
+      size: secondarySize,
+    });
+  }
+  if (config.showPriceInfo && metaText) {
+    lines.push({
+      text: metaText,
+      font: `600 ${secondarySize}px sans-serif`,
+      size: secondarySize,
+    });
+  }
+
+  if (lines.length === 0) return;
+
+  const totalHeight =
+    lines.reduce((acc, l) => acc + l.size, 0) + lineGap * Math.max(0, lines.length - 1);
+
+  const isRight = config.position === 'top-right' || config.position === 'bottom-right';
+  const isCenter = config.position === 'center';
+  const isBottom = config.position === 'bottom-left' || config.position === 'bottom-right';
+
+  const anchorX = isCenter ? width / 2 : isRight ? width - pad : pad;
+  let startY = pad;
+  if (isCenter) {
+    startY = (height - totalHeight) / 2;
+  } else if (isBottom) {
+    startY = height - pad - totalHeight;
+  }
+
+  ctx.save();
+  ctx.globalAlpha = config.opacity;
+  ctx.globalCompositeOperation = toCompositeOp(config.blendMode);
+  ctx.textAlign = isCenter ? 'center' : isRight ? 'right' : 'left';
+  ctx.textBaseline = 'top';
+
+  // Soft shadow keeps text legible on both light & dark photos without blocking details
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+  ctx.shadowBlur = Math.max(4, Math.round(width * 0.008));
+  ctx.shadowOffsetX = 0;
+  ctx.shadowOffsetY = 1;
+  ctx.fillStyle = '#FFFFFF';
+
+  let currentY = startY;
+  for (const line of lines) {
+    ctx.font = line.font;
+    ctx.fillText(line.text, anchorX, currentY);
+    currentY += line.size + lineGap;
+  }
+
+  ctx.restore();
+}
+
+function drawDiagonalBlendWatermark(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  tileText: string,
+  metaText: string,
+  config: WatermarkConfig
+) {
+  if (!tileText) return;
+
+  const fontSize = Math.max(16, Math.round(width * 0.032));
+  ctx.save();
+  ctx.globalAlpha = config.opacity;
+  ctx.globalCompositeOperation = toCompositeOp(config.blendMode);
+  ctx.font = `700 ${fontSize}px sans-serif`;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.3)';
+  ctx.shadowBlur = Math.max(3, Math.round(width * 0.005));
+
+  const textWidth = ctx.measureText(tileText).width;
+  const stepX = Math.max(textWidth + Math.round(width * 0.18), Math.round(width * 0.35));
+  const stepY = Math.max(fontSize * 5.2, Math.round(height * 0.22));
+  const diag = Math.hypot(width, height);
+
+  ctx.translate(width / 2, height / 2);
+  ctx.rotate((-26 * Math.PI) / 180);
+
+  let row = 0;
+  for (let y = -diag / 2; y < diag / 2; y += stepY) {
+    const offsetX = row % 2 === 0 ? 0 : stepX / 2;
+    for (let x = -diag / 2 - stepX; x < diag / 2 + stepX; x += stepX) {
+      ctx.fillText(tileText, x + offsetX, y);
+    }
+    row += 1;
+  }
+  ctx.restore();
+
+  if (config.showPriceInfo && metaText) {
+    const pad = Math.round(Math.min(width, height) * 0.035);
+    const metaSize = Math.max(13, Math.round(width * 0.024));
+    ctx.save();
+    ctx.globalAlpha = Math.min(0.85, config.opacity + 0.15);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.font = `600 ${metaSize}px sans-serif`;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'bottom';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
+    ctx.shadowBlur = 4;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillText(metaText, width - pad, height - pad);
+    ctx.restore();
+  }
+}
+
+function drawMinimalBarWatermark(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  title: string,
+  shopLabel: string,
+  cleanLink: string,
+  metaText: string,
+  config: WatermarkConfig
+) {
+  const pad = Math.round(width * 0.04);
+
+  ctx.save();
+  ctx.globalAlpha = config.opacity;
+
+  if (shopLabel) {
+    const badgeFontSize = Math.max(16, Math.round(width * 0.03));
+    ctx.font = `700 ${badgeFontSize}px sans-serif`;
+    const textWidth = ctx.measureText(shopLabel).width;
+    const pillPadX = Math.round(badgeFontSize * 0.65);
+    const pillH = Math.round(badgeFontSize * 1.65);
+    const pillW = textWidth + pillPadX * 2;
+    const radius = Math.round(pillH / 2);
+
+    ctx.fillStyle = 'rgba(15, 15, 18, 0.55)';
+    ctx.beginPath();
+    ctx.roundRect(pad, pad, pillW, pillH, radius);
+    ctx.fill();
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(shopLabel, pad + pillPadX, pad + pillH / 2);
+    ctx.textBaseline = 'alphabetic';
+  }
+
+  const barHeight = Math.round(height * 0.15);
+  const yStart = height - barHeight;
+
+  const grad = ctx.createLinearGradient(0, yStart - pad, 0, height);
+  grad.addColorStop(0, 'rgba(15, 15, 18, 0)');
+  grad.addColorStop(0.55, 'rgba(15, 15, 18, 0.45)');
+  grad.addColorStop(1, 'rgba(15, 15, 18, 0.72)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, yStart - pad, width, barHeight + pad);
+
+  const titleSize = Math.max(18, Math.round(width * 0.036));
+  const metaSize = Math.max(14, Math.round(width * 0.029));
+  const linkSize = Math.max(13, Math.round(width * 0.024));
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = `700 ${titleSize}px sans-serif`;
+  ctx.fillText(
+    title.slice(0, 42),
+    pad,
+    height - pad - (config.showPriceInfo && metaText ? metaSize + 8 : 0) - linkSize - 8
+  );
+
+  if (config.showPriceInfo && metaText) {
+    ctx.fillStyle = '#34D399';
+    ctx.font = `700 ${metaSize}px sans-serif`;
+    ctx.fillText(metaText, pad, height - pad - linkSize - 6);
+  }
+
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+  ctx.font = `600 ${linkSize}px sans-serif`;
+  ctx.fillText(cleanLink.slice(0, 56), pad, height - pad);
+
+  ctx.restore();
 }
 
 export async function downloadAutoCardImage({
@@ -18,7 +227,13 @@ export async function downloadAutoCardImage({
   shopName,
   watermarkLink,
   fileName,
+  watermark,
 }: AutoCardInput): Promise<void> {
+  const config: WatermarkConfig = {
+    ...DEFAULT_WATERMARK_CONFIG,
+    ...watermark,
+  };
+
   const res = await fetch(imageUrl);
   const blob = await res.blob();
   const bitmap = await createImageBitmap(blob);
@@ -35,67 +250,45 @@ export async function downloadAutoCardImage({
   ctx.drawImage(bitmap, 0, 0);
   bitmap.close();
 
-  const pad = Math.round(canvas.width * 0.04);
+  if (config.style !== 'off') {
+    const cleanLink = watermarkLink
+      ? watermarkLink.replace(/^https?:\/\//, '')
+      : '2handnet.shop';
+    const customLabel = config.customText.trim();
+    const shopLabel = customLabel || shopName?.trim().slice(0, 28) || '';
 
-  if (shopName?.trim()) {
-    const badgeFontSize = Math.max(18, Math.round(canvas.width * 0.034));
-    ctx.font = `800 ${badgeFontSize}px sans-serif`;
-    const label = shopName.trim().slice(0, 28);
-    const textWidth = ctx.measureText(label).width;
-    const pillPadX = Math.round(badgeFontSize * 0.75);
-    const pillH = Math.round(badgeFontSize * 1.8);
-    const pillW = textWidth + pillPadX * 2;
-    const radius = Math.round(pillH / 2);
+    const metaParts = [
+      listedPrice !== null ? formatVnd(listedPrice) : null,
+      conditionPercent !== null ? `Độ mới ${conditionPercent}%` : null,
+    ].filter(Boolean);
+    const metaText = metaParts.join(' · ');
 
-    ctx.fillStyle = 'rgba(15, 15, 18, 0.82)';
-    ctx.beginPath();
-    ctx.roundRect(pad, pad, pillW, pillH, radius);
-    ctx.fill();
-
-    ctx.strokeStyle = '#10B981';
-    ctx.lineWidth = Math.max(2, Math.round(canvas.width * 0.003));
-    ctx.stroke();
-
-    ctx.fillStyle = '#FFFFFF';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(label, pad + pillPadX, pad + pillH / 2);
-    ctx.textBaseline = 'alphabetic';
+    if (config.style === 'subtle-corner') {
+      drawSubtleCornerWatermark(
+        ctx,
+        canvas.width,
+        canvas.height,
+        shopLabel || cleanLink,
+        shopLabel ? cleanLink : '',
+        metaText,
+        config
+      );
+    } else if (config.style === 'diagonal-blend') {
+      const tileText = customLabel || [shopLabel, cleanLink].filter(Boolean).join(' · ');
+      drawDiagonalBlendWatermark(ctx, canvas.width, canvas.height, tileText, metaText, config);
+    } else if (config.style === 'minimal-bar') {
+      drawMinimalBarWatermark(
+        ctx,
+        canvas.width,
+        canvas.height,
+        title,
+        shopLabel,
+        cleanLink,
+        metaText,
+        config
+      );
+    }
   }
-
-  const barHeight = Math.round(canvas.height * 0.18);
-  const yStart = canvas.height - barHeight;
-
-  const grad = ctx.createLinearGradient(0, yStart - pad, 0, canvas.height);
-  grad.addColorStop(0, 'rgba(15, 15, 18, 0)');
-  grad.addColorStop(0.45, 'rgba(15, 15, 18, 0.84)');
-  grad.addColorStop(1, 'rgba(15, 15, 18, 0.95)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, yStart - pad, canvas.width, barHeight + pad);
-
-  const titleSize = Math.max(20, Math.round(canvas.width * 0.04));
-  const metaSize = Math.max(16, Math.round(canvas.width * 0.033));
-  const linkSize = Math.max(14, Math.round(canvas.width * 0.026));
-
-  const cleanLink = watermarkLink
-    ? watermarkLink.replace(/^https?:\/\//, '')
-    : '2handnet.shop';
-
-  ctx.fillStyle = '#F5F5F7';
-  ctx.font = `700 ${titleSize}px sans-serif`;
-  ctx.fillText(title.slice(0, 42), pad, canvas.height - pad - metaSize - linkSize - 14);
-
-  const metaParts = [
-    formatVnd(listedPrice),
-    conditionPercent !== null ? `Độ mới ${conditionPercent}%` : null,
-  ].filter(Boolean);
-
-  ctx.fillStyle = '#10B981';
-  ctx.font = `700 ${metaSize}px sans-serif`;
-  ctx.fillText(metaParts.join('  ·  '), pad, canvas.height - pad - linkSize - 6);
-
-  ctx.fillStyle = 'rgba(245, 245, 247, 0.85)';
-  ctx.font = `600 ${linkSize}px sans-serif`;
-  ctx.fillText(cleanLink.slice(0, 56), pad, canvas.height - pad);
 
   const outBlob = await new Promise<Blob | null>((resolve) =>
     canvas.toBlob(resolve, 'image/webp', 0.9)

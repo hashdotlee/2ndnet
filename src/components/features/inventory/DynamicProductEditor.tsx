@@ -9,6 +9,7 @@ import { buildSharePayload } from '@/lib/links';
 import { downloadAllWatermarkedImages } from '@/lib/auto-card';
 import { openPrintablePriceTag } from '@/lib/print-tag';
 import { useIncludeLinkSetting } from '@/hooks/useIncludeLinkSetting';
+import { useWatermarkSetting } from '@/hooks/useWatermarkSetting';
 import type { AttributeDefinition, RecommendedShot } from '@/schemas/category.schema';
 import type { ProductImage } from '@/schemas/product.schema';
 import { DynamicAttributeFields } from './DynamicAttributeFields';
@@ -55,6 +56,7 @@ export function DynamicProductEditor({
   const [copied, setCopied] = useState(false);
   const [appending, setAppending] = useState(false);
   const { includeLinkOnCopy } = useIncludeLinkSetting();
+  const { watermarkConfig } = useWatermarkSetting();
 
   useEffect(() => {
     setConfirmDelete(false);
@@ -172,6 +174,7 @@ export function DynamicProductEditor({
         listedPrice: product.listed_price,
         shopName: shopName ?? (username ? `@${username}` : APP_CONFIG.name),
         watermarkLink: watermarkUrl,
+        watermark: watermarkConfig,
       });
     }
 

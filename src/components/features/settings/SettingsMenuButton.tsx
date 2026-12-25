@@ -10,6 +10,7 @@ import { useWebSearchSetting } from '@/hooks/useWebSearchSetting';
 import { useIncludeLinkSetting } from '@/hooks/useIncludeLinkSetting';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { ShopSettingsCard } from '@/components/features/dashboard/ShopSettingsCard';
+import { WatermarkSettingsSection } from './WatermarkSettingsSection';
 
 interface SettingsMenuButtonProps {
   isAuthenticated: boolean;
@@ -133,6 +134,8 @@ export function SettingsMenuButton({
               />
             </button>
           </div>
+
+          <WatermarkSettingsSection username={username} />
 
           <div className={isAdmin ? 'grid grid-cols-2 gap-2' : 'block'}>
             <Link
