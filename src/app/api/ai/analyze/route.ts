@@ -3,6 +3,7 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { checkDailyAiQuota } from '@/lib/rate-limit';
 import { getEffectiveUserPlan } from '@/services/plans';
 import { analyzeProductImagesWithSchema } from '@/services/ai-analyzer';
+import { analyzeGroupImages } from '@/services/group-analyzer';
 import { UI_CONFIG } from '@/config/ui.config';
 
 export async function POST(request: Request) {
@@ -44,6 +45,13 @@ export async function POST(request: Request) {
 
     const plan = await getEffectiveUserPlan(supabase, user.id);
     const enableWebSearch = plan.webSearchAi && formData.get('webSearch') === 'true';
+    const mode = formData.get('mode') === 'group' ? 'group' : 'single';
+
+    if (mode === 'group') {
+      const analysis = await analyzeGroupImages(inlineImages, enableWebSearch);
+      return NextResponse.json({ ok: true, analysis, definitions: [] });
+    }
+
     const { analysis, definitions } = await analyzeProductImagesWithSchema(
       inlineImages,
       enableWebSearch

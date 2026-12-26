@@ -8,6 +8,8 @@ import { compressImageToWebP } from '@/lib/image-compressor';
 import { buildSharePayload } from '@/lib/links';
 import { downloadAllWatermarkedImages } from '@/lib/auto-card';
 import { getProductProvince, getSavedProvince } from '@/lib/location';
+import { GROUP_ITEMS_KEY, isGroupPost, parseGroupItems, serializeGroupItems } from '@/lib/group-items';
+import { GroupItemsEditor } from '@/components/features/camera/GroupItemsEditor';
 import { openPrintablePriceTag } from '@/lib/print-tag';
 import { useIncludeLinkSetting } from '@/hooks/useIncludeLinkSetting';
 import { useWatermarkSetting } from '@/hooks/useWatermarkSetting';
@@ -377,11 +379,27 @@ export function DynamicProductEditor({
             </label>
           </div>
 
-          <DynamicAttributeFields
-            definitions={definitions}
-            values={product.attributes ?? {}}
-            onChange={(attributes) => setProduct({ ...product, attributes })}
-          />
+          {isGroupPost(product.attributes) ? (
+            <GroupItemsEditor
+              items={parseGroupItems(product.attributes)}
+              onChange={(nextItems) =>
+                setProduct({
+                  ...product,
+                  quantity: Math.max(1, nextItems.length),
+                  attributes: {
+                    ...product.attributes,
+                    [GROUP_ITEMS_KEY]: serializeGroupItems(nextItems),
+                  },
+                })
+              }
+            />
+          ) : (
+            <DynamicAttributeFields
+              definitions={definitions}
+              values={product.attributes ?? {}}
+              onChange={(attributes) => setProduct({ ...product, attributes })}
+            />
+          )}
 
           <div className="grid grid-cols-[1fr_auto] items-center gap-2 pt-1">
             <ActionButton

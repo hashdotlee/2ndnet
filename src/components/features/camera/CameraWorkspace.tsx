@@ -6,9 +6,10 @@ import { useRouter } from 'next/navigation';
 import { LogIn, X } from 'lucide-react';
 import { APP_CONFIG } from '@/config/app.config';
 import { PLANS, type PlanId } from '@/config/plans.config';
-import { ActionButton, InfoTrigger, StatusPill } from '@/components/ui';
+import { ActionButton, InfoTrigger } from '@/components/ui';
 import { useWebSearchSetting } from '@/hooks/useWebSearchSetting';
 import { CAPTURE_PROVINCE_KEY, detectCurrentProvince, getSavedProvince } from '@/lib/location';
+import { GROUP_ITEMS_KEY, GROUP_POST_KEY, parseGroupItems } from '@/lib/group-items';
 import { SettingsMenuButton } from '@/components/features/settings/SettingsMenuButton';
 import type { AttributeDefinition } from '@/schemas/category.schema';
 import type { ProductAnalysisResult } from '@/schemas/product.schema';
@@ -79,6 +80,7 @@ export function CameraWorkspace({
   const [definitions, setDefinitions] = useState<AttributeDefinition[]>([]);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
+  const [captureMode, setCaptureMode] = useState<'single' | 'group'>('single');
   const [captureProvince, setCaptureProvince] = useState<string | null>(null);
 
   useEffect(() => {
@@ -112,6 +114,7 @@ export function CameraWorkspace({
 
     const fd = new FormData();
     fd.append('webSearch', String(canWebSearch && webSearchEnabled));
+    fd.append('mode', captureMode);
     files.forEach((f) => fd.append('images', f));
 
     try {
@@ -130,7 +133,14 @@ export function CameraWorkspace({
         throw new Error(json?.message ?? `Lỗi phân tích (HTTP ${res.status}).`);
       }
 
-      setDraft(toDraft(json.analysis));
+      const nextDraft = toDraft(json.analysis);
+      if (captureMode === 'group') {
+        const items = parseGroupItems(nextDraft.attributes);
+        if (items.length > 0) {
+          nextDraft.quantity = items.length;
+        }
+      }
+      setDraft(nextDraft);
       setDefinitions(json.definitions ?? []);
       setStatus('ready');
       setTopPercent(60);
@@ -245,17 +255,30 @@ export function CameraWorkspace({
           <span className="text-[var(--text-lg)] font-bold tracking-tight">{APP_CONFIG.name}</span>
         </div>
         <div className="flex items-center gap-1.5">
-          <StatusPill
-            status={
-              status === 'analyzing'
-                ? 'processing'
-                : status === 'failed'
-                  ? 'failed'
-                  : userId
-                    ? 'available'
-                    : 'queued'
-            }
-          />
+          <div className="inline-flex rounded-full bg-[var(--bg-elevated)] p-0.5 text-[11px] font-semibold">
+            <button
+              type="button"
+              onClick={() => setCaptureMode('single')}
+              className={`rounded-full px-2.5 py-1 transition-colors ${
+                captureMode === 'single'
+                  ? 'bg-[var(--accent-primary)] text-white'
+                  : 'text-[var(--text-secondary)] hover:text-white'
+              }`}
+            >
+              1 món
+            </button>
+            <button
+              type="button"
+              onClick={() => setCaptureMode('group')}
+              className={`rounded-full px-2.5 py-1 transition-colors ${
+                captureMode === 'group'
+                  ? 'bg-[var(--accent-primary)] text-white'
+                  : 'text-[var(--text-secondary)] hover:text-white'
+              }`}
+            >
+              Nhóm
+            </button>
+          </div>
           <SettingsMenuButton
             isAuthenticated={Boolean(userId)}
             isAdmin={isAdmin}
@@ -286,7 +309,19 @@ export function CameraWorkspace({
             onDraftChange={setDraft}
             onRetry={() => void runAnalyze(pendingFiles)}
             onManualMode={() => {
-              setDraft(EMPTY_MANUAL_DRAFT);
+              setDraft(
+                captureMode === 'group'
+                  ? {
+                      ...EMPTY_MANUAL_DRAFT,
+                      category_slug: 'nhom-san-pham',
+                      title: 'Thanh lý nhóm đồ 2nd',
+                      attributes: {
+                        [GROUP_POST_KEY]: 'true',
+                        [GROUP_ITEMS_KEY]: '[]',
+                      },
+                    }
+                  : EMPTY_MANUAL_DRAFT
+              );
               setDefinitions([]);
               setErrorMessage(null);
               setStatus('ready');

@@ -1,4 +1,5 @@
 import { CAPTURE_PROVINCE_KEY, getProductProvince } from './location';
+import { GROUP_ITEMS_KEY, GROUP_POST_KEY, isGroupPost, parseGroupItems } from './group-items';
 
 export interface ShareableProduct {
   id: string;
@@ -48,9 +49,26 @@ export function buildSharePayload(
     lines.push('', product.ai_caption.trim());
   }
 
+  const groupItems = isGroupPost(product.attributes)
+    ? parseGroupItems(product.attributes)
+    : [];
+
+  if (groupItems.length > 0) {
+    lines.push('', `Danh sách trong nhóm (${groupItems.length} món):`);
+    groupItems.forEach((item, idx) => {
+      const cond = item.condition_percent ? ` (${item.condition_percent}%)` : '';
+      const itemPrice =
+        item.listed_price !== null ? ` — ${formatVnd(item.listed_price)}` : '';
+      lines.push(`${idx + 1}. ${item.name}${cond}${itemPrice}`);
+    });
+    lines.push('👉 Cần xem ảnh chi tiết món nào inbox shop chụp riêng nhé!');
+  }
+
   const attrEntries = Object.entries(product.attributes ?? {}).filter(
     ([key, val]) =>
       key !== CAPTURE_PROVINCE_KEY &&
+      key !== GROUP_POST_KEY &&
+      key !== GROUP_ITEMS_KEY &&
       (Array.isArray(val) ? val.length > 0 : String(val ?? '').trim().length > 0)
   );
 

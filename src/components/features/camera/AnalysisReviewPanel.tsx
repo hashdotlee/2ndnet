@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import { ActionButton, StatusPill } from '@/components/ui';
 import { DynamicAttributeFields } from '@/components/features/inventory/DynamicAttributeFields';
+import { GROUP_ITEMS_KEY, isGroupPost, parseGroupItems, serializeGroupItems } from '@/lib/group-items';
+import { GroupItemsEditor } from './GroupItemsEditor';
 import { PriceTrendMiniChart } from './PriceTrendMiniChart';
 import type { AttributeDefinition, RecommendedShot } from '@/schemas/category.schema';
 
@@ -268,11 +270,32 @@ export function AnalysisReviewPanel({
             </div>
           </div>
 
-          <DynamicAttributeFields
-            definitions={definitions}
-            values={draft.attributes}
-            onChange={(attributes) => onDraftChange({ ...draft, attributes })}
-          />
+          {isGroupPost(draft.attributes) ? (
+            <GroupItemsEditor
+              items={parseGroupItems(draft.attributes)}
+              onChange={(nextItems) => {
+                const priced = nextItems
+                  .map((i) => i.listed_price)
+                  .filter((p): p is number => typeof p === 'number' && p > 0);
+                onDraftChange({
+                  ...draft,
+                  quantity: Math.max(1, nextItems.length),
+                  listed_price:
+                    draft.listed_price ?? (priced.length > 0 ? Math.min(...priced) : null),
+                  attributes: {
+                    ...draft.attributes,
+                    [GROUP_ITEMS_KEY]: serializeGroupItems(nextItems),
+                  },
+                });
+              }}
+            />
+          ) : (
+            <DynamicAttributeFields
+              definitions={definitions}
+              values={draft.attributes}
+              onChange={(attributes) => onDraftChange({ ...draft, attributes })}
+            />
+          )}
 
           <label className="block space-y-1">
             <span className="text-[var(--text-xs)] text-[var(--text-secondary)]">Mô tả bán hàng</span>
