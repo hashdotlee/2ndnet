@@ -14,6 +14,8 @@ interface AutoCardInput {
   watermarkLink?: string;
   locationProvince?: string | null;
   dimensionsLabel?: string | null;
+  publicSpecs?: Array<{ label: string; value: string }>;
+  isCover?: boolean;
   fileName?: string;
   watermark?: Partial<WatermarkConfig>;
 }
@@ -221,6 +223,64 @@ function drawMinimalBarWatermark(
   ctx.restore();
 }
 
+function drawCoverInfoOverlay(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  title: string,
+  shopLabel: string,
+  linkWithLocation: string,
+  priceAndCond: string,
+  specsLine: string
+) {
+  const pad = Math.round(width * 0.04);
+  const titleSize = Math.max(20, Math.round(width * 0.038));
+  const priceSize = Math.max(16, Math.round(width * 0.031));
+  const specSize = Math.max(13, Math.round(width * 0.024));
+  const linkSize = Math.max(12, Math.round(width * 0.022));
+
+  const barHeight = Math.round(height * (specsLine ? 0.24 : 0.19));
+  const yStart = height - barHeight;
+
+  ctx.save();
+  const grad = ctx.createLinearGradient(0, yStart - pad, 0, height);
+  grad.addColorStop(0, 'rgba(15, 15, 18, 0)');
+  grad.addColorStop(0.45, 'rgba(15, 15, 18, 0.72)');
+  grad.addColorStop(1, 'rgba(15, 15, 18, 0.92)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, yStart - pad, width, barHeight + pad);
+
+  let cursorY = height - pad;
+
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
+  ctx.font = `600 ${linkSize}px sans-serif`;
+  ctx.fillText(
+    [shopLabel, linkWithLocation].filter(Boolean).join(' · ').slice(0, 64),
+    pad,
+    cursorY
+  );
+  cursorY -= linkSize + 10;
+
+  if (specsLine) {
+    ctx.fillStyle = 'rgba(244, 244, 245, 0.92)';
+    ctx.font = `600 ${specSize}px sans-serif`;
+    ctx.fillText(specsLine.slice(0, 68), pad, cursorY);
+    cursorY -= specSize + 10;
+  }
+
+  if (priceAndCond) {
+    ctx.fillStyle = '#34D399';
+    ctx.font = `700 ${priceSize}px sans-serif`;
+    ctx.fillText(priceAndCond, pad, cursorY);
+    cursorY -= priceSize + 10;
+  }
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = `700 ${titleSize}px sans-serif`;
+  ctx.fillText(title.slice(0, 44), pad, cursorY);
+  ctx.restore();
+}
+
 export async function downloadAutoCardImage({
   imageUrl,
   title,
@@ -230,6 +290,8 @@ export async function downloadAutoCardImage({
   watermarkLink,
   locationProvince,
   dimensionsLabel,
+  publicSpecs,
+  isCover = false,
   fileName,
   watermark,
 }: AutoCardInput): Promise<void> {
@@ -270,7 +332,30 @@ export async function downloadAutoCardImage({
     ].filter(Boolean);
     const metaText = metaParts.join(' · ');
 
-    if (config.style === 'subtle-corner') {
+    const specsLine = (publicSpecs ?? [])
+      .slice(0, 4)
+      .map((s) => `${s.label}: ${s.value}`)
+      .join(' · ');
+
+    if (isCover) {
+      const coverPriceAndCond = [
+        listedPrice !== null ? formatVnd(listedPrice) : null,
+        conditionPercent !== null ? `Độ mới ${conditionPercent}%` : null,
+        dimensionsLabel?.trim() ? `KT ${dimensionsLabel.trim()}` : null,
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      drawCoverInfoOverlay(
+        ctx,
+        canvas.width,
+        canvas.height,
+        title,
+        shopLabel,
+        linkWithLocation,
+        coverPriceAndCond,
+        specsLine
+      );
+    } else if (config.style === 'subtle-corner') {
       drawSubtleCornerWatermark(
         ctx,
         canvas.width,
@@ -329,7 +414,8 @@ export async function downloadAllWatermarkedImages(
     await downloadAutoCardImage({
       ...meta,
       imageUrl: img.url,
-      fileName: `2handnet-${i + 1}-${Date.now()}.webp`,
+      isCover: i === 0,
+      fileName: i === 0 ? `2handnet-bia-${Date.now()}.webp` : `2handnet-${i + 1}-${Date.now()}.webp`,
     });
   }
 }

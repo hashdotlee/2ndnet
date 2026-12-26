@@ -6,7 +6,10 @@ import {
   ArrowLeft,
   AlertCircle,
   Calendar,
+  Check,
   Compass,
+  Copy,
+  Download,
   ExternalLink,
   Hash,
   Loader2,
@@ -19,11 +22,22 @@ import {
   Store,
   X,
 } from 'lucide-react';
-import { BottomDrawer, BottomNav } from '@/components/ui';
+import { ActionButton, BottomDrawer, BottomNav } from '@/components/ui';
 import { VisualScaleCard } from '@/components/ui/VisualScaleCard';
-import { DIMENSION_ATTRIBUTE_KEYS, getProductDimensions } from '@/lib/dimensions';
+import { APP_CONFIG } from '@/config/app.config';
+import { useIncludeLinkSetting } from '@/hooks/useIncludeLinkSetting';
+import { usePostingStrategySetting } from '@/hooks/usePostingStrategySetting';
+import { useWatermarkSetting } from '@/hooks/useWatermarkSetting';
+import { downloadAllWatermarkedImages } from '@/lib/auto-card';
+import {
+  DIMENSION_ATTRIBUTE_KEYS,
+  formatDimensionNumbers,
+  getProductDimensions,
+} from '@/lib/dimensions';
 import { GROUP_ITEMS_KEY, GROUP_POST_KEY } from '@/lib/group-items';
-import { CAPTURE_PROVINCE_KEY } from '@/lib/location';
+import { CAPTURE_PROVINCE_KEY, getProductProvince, getSavedProvince } from '@/lib/location';
+import { buildSharePayload, formatVnd } from '@/lib/links';
+import { extractPublicVietnameseSpecs } from '@/lib/public-specs';
 import type { AttributeDefinition } from '@/schemas/category.schema';
 import {
   computeInventoryStats,
@@ -32,7 +46,6 @@ import {
   type InventoryItemRecord,
   type StorageZone,
 } from '@/lib/inventory-types';
-import { formatVnd } from '@/lib/links';
 import type { SecurityGuardrailConfig } from '@/services/inventory-security';
 
 type ExploreLens = 'zone' | 'lot' | 'category' | 'storefront';
@@ -59,12 +72,19 @@ export function InventoryKnowledgeGraph() {
   const [selectedItem, setSelectedItem] = useState<InventoryItemRecord | null>(null);
   const [detailImages, setDetailImages] = useState<Array<{ id: string; url: string }>>([]);
   const [detailDefinitions, setDetailDefinitions] = useState<AttributeDefinition[]>([]);
+  const [detailCaption, setDetailCaption] = useState<string | null>(null);
   const [loadingDetailImages, setLoadingDetailImages] = useState(false);
+  const [copiedShare, setCopiedShare] = useState(false);
+  const { includeLinkOnCopy } = useIncludeLinkSetting();
+  const { watermarkConfig } = useWatermarkSetting();
+  const { strategyConfig } = usePostingStrategySetting();
 
   useEffect(() => {
     if (!selectedItem) {
       setDetailImages([]);
       setDetailDefinitions([]);
+      setDetailCaption(null);
+      setCopiedShare(false);
       return;
     }
     let cancelled = false;
@@ -74,13 +94,14 @@ export function InventoryKnowledgeGraph() {
       .then(
         (json: {
           ok?: boolean;
-          product?: { images?: Array<{ id: string; url: string }> };
+          product?: { images?: Array<{ id: string; url: string }>; ai_caption?: string | null };
           schema?: { attribute_definitions?: AttributeDefinition[] } | null;
         }) => {
           if (!cancelled && json.ok) {
             if (Array.isArray(json.product?.images)) {
               setDetailImages(json.product.images);
             }
+            setDetailCaption(json.product?.ai_caption ?? null);
             setDetailDefinitions(json.schema?.attribute_definitions ?? []);
           }
         }
@@ -93,6 +114,49 @@ export function InventoryKnowledgeGraph() {
       cancelled = true;
     };
   }, [selectedItem]);
+
+  async function handleCopyFromExplore(downloadImages: boolean) {
+    if (!selectedItem) return;
+    const province = getProductProvince(selectedItem.attributes) ?? getSavedProvince();
+    const payload = buildSharePayload(
+      {
+        id: selectedItem.id,
+        title: selectedItem.title,
+        listed_price: selectedItem.listed_price,
+        condition_percent: selectedItem.condition_percent,
+        condition_notes: selectedItem.condition_notes,
+        ai_caption: detailCaption,
+        attributes: selectedItem.attributes,
+      },
+      window.location.origin,
+      null,
+      {
+        includeLink: includeLinkOnCopy,
+        province,
+        strategy: strategyConfig,
+      }
+    );
+    await navigator.clipboard.writeText(payload);
+
+    if (downloadImages && detailImages.length > 0) {
+      const dims = getProductDimensions(selectedItem.attributes);
+      const publicSpecs = extractPublicVietnameseSpecs(selectedItem.attributes, detailDefinitions);
+      await downloadAllWatermarkedImages(detailImages, {
+        title: selectedItem.title,
+        conditionPercent: selectedItem.condition_percent,
+        listedPrice: selectedItem.listed_price,
+        shopName: APP_CONFIG.name,
+        watermarkLink: APP_CONFIG.domain,
+        locationProvince: province,
+        dimensionsLabel: dims ? formatDimensionNumbers(dims, true) : null,
+        publicSpecs,
+        watermark: watermarkConfig,
+      });
+    }
+
+    setCopiedShare(true);
+    window.setTimeout(() => setCopiedShare(false), 1800);
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -532,6 +596,34 @@ export function InventoryKnowledgeGraph() {
       >
         {selectedItem && (
           <div className="max-h-[72dvh] space-y-3 overflow-y-auto pr-1">
+            <div className="grid grid-cols-[1fr_auto] items-center gap-2">
+              <ActionButton
+                variant="surface"
+                className="w-full min-w-0"
+                onClick={() => void handleCopyFromExplore(true)}
+              >
+                {copiedShare ? (
+                  <Check className="h-4 w-4 text-[var(--accent-primary)]" />
+                ) : (
+                  <Copy className="h-4 w-4" />
+                )}
+                {copiedShare
+                  ? 'Đã copy & tải ảnh'
+                  : detailImages.length > 0
+                    ? `Copy bài + ${detailImages.length} ảnh (1 bìa)`
+                    : 'Copy bài đăng'}
+              </ActionButton>
+              {detailImages.length > 0 && (
+                <ActionButton
+                  variant="surface"
+                  onClick={() => void handleCopyFromExplore(false)}
+                  aria-label="Chỉ copy nội dung bài viết"
+                >
+                  <Download className="h-4 w-4" />
+                </ActionButton>
+              )}
+            </div>
+
             {loadingDetailImages ? (
               <div className="flex items-center gap-2 overflow-x-auto pb-1">
                 {selectedItem.image_url && (

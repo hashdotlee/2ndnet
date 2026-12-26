@@ -9,6 +9,7 @@ import { buildSharePayload } from '@/lib/links';
 import { downloadAllWatermarkedImages } from '@/lib/auto-card';
 import { getProductProvince, getSavedProvince } from '@/lib/location';
 import { formatDimensionNumbers, getProductDimensions } from '@/lib/dimensions';
+import { extractPublicVietnameseSpecs } from '@/lib/public-specs';
 import { GROUP_ITEMS_KEY, isGroupPost, parseGroupItems, serializeGroupItems } from '@/lib/group-items';
 import { GroupItemsEditor } from '@/components/features/camera/GroupItemsEditor';
 import { DimensionEditorFields } from './DimensionEditorFields';
@@ -180,6 +181,7 @@ export function DynamicProductEditor({
         ? `${APP_CONFIG.domain}/${username}`
         : APP_CONFIG.domain;
       const dims = getProductDimensions(product.attributes);
+      const publicSpecs = extractPublicVietnameseSpecs(product.attributes, definitions);
       await downloadAllWatermarkedImages(product.images, {
         title: product.title ?? 'Sản phẩm 2nd',
         conditionPercent: product.condition_percent,
@@ -188,6 +190,7 @@ export function DynamicProductEditor({
         watermarkLink: watermarkUrl,
         locationProvince: province,
         dimensionsLabel: dims ? formatDimensionNumbers(dims, true) : null,
+        publicSpecs,
         watermark: watermarkConfig,
       });
     }

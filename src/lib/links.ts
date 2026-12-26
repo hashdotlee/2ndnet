@@ -1,7 +1,6 @@
-import { CAPTURE_PROVINCE_KEY, getProductProvince } from './location';
-import { GROUP_ITEMS_KEY, GROUP_POST_KEY, isGroupPost, parseGroupItems } from './group-items';
+import { getProductProvince } from './location';
+import { isGroupPost, parseGroupItems } from './group-items';
 import {
-  DIMENSION_ATTRIBUTE_KEYS,
   formatDimensionNumbers,
   formatRelativeComparison,
   getDimensionSourceBadge,
@@ -93,37 +92,7 @@ export function buildSharePayload(
     lines.push('👉 Cần xem ảnh chi tiết món nào inbox shop chụp riêng nhé!');
   }
 
-  const attrEntries = Object.entries(product.attributes ?? {}).filter(
-    ([key, val]) =>
-      key !== CAPTURE_PROVINCE_KEY &&
-      key !== GROUP_POST_KEY &&
-      key !== GROUP_ITEMS_KEY &&
-      !DIMENSION_ATTRIBUTE_KEYS.has(key) &&
-      (Array.isArray(val) ? val.length > 0 : String(val ?? '').trim().length > 0)
-  );
-
-  if (attrEntries.length > 0) {
-    if (captionStyle === 'concise') {
-      const compactSpecs = attrEntries
-        .slice(0, 4)
-        .map(([key, val]) => {
-          const label = options?.attributeLabels?.[key] ?? key;
-          const display = Array.isArray(val) ? val.join(', ') : String(val);
-          return `${label}: ${display}`;
-        })
-        .join(' · ');
-      lines.push(`• ${compactSpecs}`);
-    } else {
-      lines.push('', 'Thông số:');
-      attrEntries.forEach(([key, val]) => {
-        const label = options?.attributeLabels?.[key] ?? key;
-        const display = Array.isArray(val) ? val.join(', ') : String(val);
-        lines.push(`• ${label}: ${display}`);
-      });
-    }
-  }
-
-  if (product.condition_notes?.trim() && captionStyle !== 'concise') {
+  if (product.condition_notes?.trim() && captionStyle === 'detailed') {
     lines.push('', `Tình trạng: ${product.condition_notes.trim()}`);
   }
 
