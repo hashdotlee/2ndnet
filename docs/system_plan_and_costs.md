@@ -169,3 +169,36 @@ erDiagram
 
 > [!IMPORTANT]
 > **Kiểm soát chi phí AI:** Giới hạn mỗi tài khoản miễn phí phân tích tối đa **5–10 sản phẩm/ngày** và nén ảnh xuống kích thước tối đa `1024px` trước khi gửi lên AI giúp giữ chi phí cố định ở mức cực thấp và chống spam API.
+
+
+---
+
+## 5. Tính Toán Lại Chi Phí Vận Hành V2 (Inventory OS + Vector Search + Chat AI) & Định Giá Subscription
+
+### A. Đơn giá biến phí (Variable Cost / COGS) theo tính năng mới
+*(Tỉ giá tham chiếu: 1 USD ≈ 25.500 VNĐ; Model chính: `gemini-3.5-flash-lite` + `gemini-embedding-001` 768 chiều + Google Search Grounding)*
+
+| Tác vụ AI / Hệ thống | Ước tính chi phí / lượt | Ghi chú |
+| :--- | :--- | :--- |
+| **Phân tích ảnh 1 món / Nhóm + Đo kích thước (không Web Search)** | ~15 – 25 VNĐ | ~1.500 input + ~1.000 output tokens |
+| **Phân tích ảnh / Tra giá có Google Search Grounding** | **~900 VNĐ** (`$0.035`) | Chi phí lớn nhất sau khi vượt Free Tier 1.500 lượt/ngày |
+| **Sinh Vector Embedding (`pgvector` 768 chiều)** | ~0.3 VNĐ | Gần như miễn phí, lưu trực tiếp trên Supabase |
+| **Trợ lý Chat Điều hành Kho (1 lượt hội thoại)** | ~25 – 40 VNĐ | Kèm snapshot kho + Tool/Command JSON |
+| **Tìm kiếm bằng Hình ảnh 2 pha (Vector + Vision Verify)** | ~50 – 75 VNĐ | 2 lượt Vision nhỏ + 1 lượt Embedding |
+| **OCR Biên lai nhập hàng + Phân bổ giá vốn** | ~40 – 60 VNĐ | 1 lượt Vision đọc hóa đơn |
+
+### B. Chi phí hạ tầng cố định (Fixed Infra) khi scale (> 500 user)
+- **Vercel Pro:** `$20 / tháng` (~510.000 VNĐ)
+- **Supabase Pro (PostgreSQL + `pgvector` HNSW + 8GB DB + 100GB Storage):** `$25 / tháng` (~640.000 VNĐ)
+- **Tổng cố định:** **~1.150.000 VNĐ / tháng**
+
+### C. Bảng Giá Subscription Cập Nhật & Biên Lợi Nhuận Gộp (Unit Economics)
+
+| Gói | Giá cũ | **Giá mới (V2)** | Hạn mức & Tính năng chính | COGS ước tính / user / tháng | Biên lãi gộp |
+| :--- | :---: | :---: | :--- | :---: | :---: |
+| **Free** | 0đ | **0đ** | 10 món/tháng, Kho riêng, Đồ thị Tri thức, AI cơ bản (không Web Search/Chat) | ~500 VNĐ | Phễu thu hút user |
+| **Cá nhân** | 49.000đ | **79.000đ / tháng** | 60 món/tháng, Trợ lý Chat Kho, Tìm bằng ảnh Vector, Web Search + Biểu đồ giá (5–10 nguồn), Đo kích thước & Chiến lược giá | ~25.000 – 35.000 VNĐ | **~55% – 68%** |
+| **Shop 2hand Pro** | 129.000đ | **199.000đ / tháng** | 250 món/tháng, Toàn bộ Cá nhân + **OCR Biên lai & Chia giá vốn**, **Mật khẩu Bảo mật Kho**, Báo cáo Lãi/Lỗ, Auto-Reply Fanpage & Xuất CSV thuế | ~75.000 – 95.000 VNĐ | **~52% – 62%** |
+
+> [!TIP]
+> **Điểm hòa vốn hạ tầng (Break-even):** Chỉ cần **~12 khách hàng gói Shop Pro** (hoặc **~25 khách gói Cá nhân**) là đủ chi trả toàn bộ hạ tầng cố định Vercel Pro + Supabase Pro (~1.15 triệu/tháng), đồng thời vẫn giữ biên lợi nhuận gộp >52% ngay cả khi hết hạn mức Google Search miễn phí.

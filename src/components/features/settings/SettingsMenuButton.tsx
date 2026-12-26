@@ -13,6 +13,7 @@ import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { ShopSettingsCard } from '@/components/features/dashboard/ShopSettingsCard';
 import { WatermarkSettingsSection } from './WatermarkSettingsSection';
 import { PostingStrategySettingsSection } from './PostingStrategySettingsSection';
+import { InventorySecuritySettingsSection } from './InventorySecuritySettingsSection';
 
 interface SettingsMenuButtonProps {
   isAuthenticated: boolean;
@@ -138,6 +139,8 @@ export function SettingsMenuButton({
               />
             </button>
           </div>
+
+          {isAuthenticated && <InventorySecuritySettingsSection />}
 
           <PostingStrategySettingsSection />
 

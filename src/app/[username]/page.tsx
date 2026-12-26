@@ -41,6 +41,10 @@ async function loadStorefront(username: string) {
     supabase.from('category_schemas').select('slug, display_name, attribute_definitions'),
   ]);
 
+  const publicProducts = ((products ?? []) as PublicProduct[]).filter(
+    (p) => p.attributes?.inventory_status !== 'in_vault' && p.attributes?.inventory_status !== 'archived'
+  );
+
   const categoryNames: Record<string, string> = {};
   const schemaLabels: Record<string, AttributeDefinition[]> = {};
   (schemas ?? []).forEach((s) => {
@@ -55,7 +59,7 @@ async function loadStorefront(username: string) {
 
   return {
     seller: seller as PublicSeller,
-    products: (products ?? []) as PublicProduct[],
+    products: publicProducts,
     categoryNames,
     schemaLabels,
   };

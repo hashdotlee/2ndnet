@@ -33,6 +33,9 @@ export interface LocalDraft {
   condition_percent: number | null;
   condition_notes: string;
   listed_price: number | null;
+  cost_price?: number | null;
+  zone_code?: string | null;
+  is_precious?: boolean;
   quantity: number;
   suggested_price_min: number | null;
   suggested_price_max: number | null;
@@ -52,7 +55,7 @@ interface AnalysisReviewPanelProps {
   onRetry: () => void;
   onManualMode: () => void;
   onParseNaturalText: (text: string) => Promise<void>;
-  onPublish: () => void;
+  onPublish: (targetStatus?: 'in_vault' | 'listed') => void;
   onDiscard: () => void;
 }
 
@@ -385,17 +388,75 @@ export function AnalysisReviewPanel({
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-2 pt-1">
-            <ActionButton variant="surface" fullWidth onClick={onDiscard} disabled={publishing}>
+          <div className="grid grid-cols-3 gap-2 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-2">
+            <label className="block space-y-0.5">
+              <span className="text-[11px] text-[var(--text-secondary)]">Khu vực kho</span>
+              <input
+                type="text"
+                maxLength={12}
+                placeholder="VD: A, B..."
+                value={draft.zone_code ?? ''}
+                onChange={(e) =>
+                  onDraftChange({
+                    ...draft,
+                    zone_code: e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''),
+                  })
+                }
+                className="min-h-[36px] w-full rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 text-[13px] font-semibold text-white placeholder:text-[var(--text-muted)]"
+              />
+            </label>
+            <label className="block space-y-0.5">
+              <span className="text-[11px] text-[var(--text-secondary)]">Giá vốn (VNĐ)</span>
+              <input
+                type="number"
+                min={0}
+                placeholder="Riêng tư"
+                value={draft.cost_price ?? ''}
+                onChange={(e) =>
+                  onDraftChange({
+                    ...draft,
+                    cost_price: e.target.value ? Number(e.target.value) : null,
+                  })
+                }
+                className="min-h-[36px] w-full rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 text-[13px] text-white placeholder:text-[var(--text-muted)]"
+              />
+            </label>
+            <div className="flex flex-col justify-between space-y-0.5">
+              <span className="text-[11px] text-[var(--text-secondary)]">Đồ quý giữ lại</span>
+              <button
+                type="button"
+                onClick={() =>
+                  onDraftChange({ ...draft, is_precious: !draft.is_precious })
+                }
+                className={`min-h-[36px] w-full rounded-[6px] px-2 text-[12px] font-semibold transition-colors ${
+                  draft.is_precious
+                    ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                    : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] border border-[var(--border-subtle)]'
+                }`}
+              >
+                {draft.is_precious ? '🔒 Giữ lại' : 'Bình thường'}
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-[auto_1fr_1fr] gap-2 pt-1">
+            <ActionButton variant="surface" onClick={onDiscard} disabled={publishing} aria-label="Hủy bỏ">
               <Trash2 className="h-4 w-4 text-[var(--status-sold)]" />
-              Hủy bỏ
+            </ActionButton>
+            <ActionButton
+              variant="surface"
+              fullWidth
+              onClick={() => onPublish('in_vault')}
+              disabled={publishing || draft.title.trim().length === 0}
+            >
+              {publishing ? 'Đang lưu...' : 'Cất vào Kho'}
             </ActionButton>
             <ActionButton
               fullWidth
-              onClick={onPublish}
-              disabled={publishing || draft.title.trim().length === 0}
+              onClick={() => onPublish('listed')}
+              disabled={publishing || draft.title.trim().length === 0 || Boolean(draft.is_precious)}
             >
-              {publishing ? 'Đang đăng...' : 'Đăng bài'}
+              {publishing ? 'Đang đăng...' : 'Đăng bán ngay'}
             </ActionButton>
           </div>
         </>

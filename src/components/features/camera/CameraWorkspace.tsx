@@ -205,23 +205,24 @@ export function CameraWorkspace({
     setTopPercent(62);
   }
 
-  async function handlePublish() {
+  async function handlePublish(targetStatus: 'in_vault' | 'listed' = 'listed') {
     if (!draft || pendingFiles.length === 0 || publishing) return;
     setPublishing(true);
     setErrorMessage(null);
 
     try {
       const resolvedProvince = captureProvince ?? (await detectCurrentProvince());
-      const payloadDraft: LocalDraft = resolvedProvince
-        ? {
-            ...draft,
-            attributes: {
+      const payloadDraft = {
+        ...draft,
+        inventory_status: draft.is_precious ? 'in_vault' : targetStatus,
+        attributes: resolvedProvince
+          ? {
               ...draft.attributes,
               [CAPTURE_PROVINCE_KEY]:
                 draft.attributes[CAPTURE_PROVINCE_KEY] ?? resolvedProvince,
-            },
-          }
-        : draft;
+            }
+          : draft.attributes,
+      };
 
       const fd = new FormData();
       fd.append('payload', JSON.stringify(payloadDraft));
@@ -340,7 +341,7 @@ export function CameraWorkspace({
               setTopPercent(62);
             }}
             onParseNaturalText={handleParseNaturalText}
-            onPublish={() => void handlePublish()}
+            onPublish={(targetStatus) => void handlePublish(targetStatus)}
             onDiscard={handleDiscard}
           />
         </div>

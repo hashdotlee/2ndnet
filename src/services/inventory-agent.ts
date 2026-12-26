@@ -1,0 +1,661 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { APP_CONFIG } from '@/config/app.config';
+import { safeParseAiJson } from '@/lib/ai-json';
+import { createGeminiClient } from '@/lib/gemini';
+import {
+  buildProactiveAlerts,
+  computeInventoryStats,
+  normalizeInventoryStatus,
+  type GuardrailLevel,
+  type InventoryCommand,
+  type InventoryItemRecord,
+  type InventoryStatus,
+  type PendingCommandEnvelope,
+  type StorageZone,
+} from '@/lib/inventory-types';
+import {
+  applyScenarioToMarketBaseline,
+  roundVndPrice,
+  type PricingScenario,
+} from '@/lib/posting-strategy';
+import {
+  loadSellerSecurityConfig,
+  type SecurityGuardrailConfig,
+} from '@/services/inventory-security';
+
+export async function loadSellerInventorySnapshot(
+  supabase: SupabaseClient,
+  sellerId: string
+): Promise<{
+  zones: StorageZone[];
+  items: InventoryItemRecord[];
+  security: SecurityGuardrailConfig;
+}> {
+  const [{ data: rawProducts }, { data: rawZones }, { data: rawFinancials }, security] =
+    await Promise.all([
+      supabase
+        .from('products')
+        .select('*')
+        .eq('seller_id', sellerId)
+        .order('created_at', { ascending: false })
+        .limit(200),
+      supabase
+        .from('storage_zones')
+        .select('id, code, name, description')
+        .eq('seller_id', sellerId)
+        .order('code', { ascending: true }),
+      supabase
+        .from('product_private_financials')
+        .select('product_id, cost_price, cost_notes')
+        .eq('seller_id', sellerId),
+      loadSellerSecurityConfig(supabase, sellerId),
+    ]);
+
+  const finMap = new Map<string, { cost_price: number | null; cost_notes: string | null }>();
+  ((rawFinancials ?? []) as Array<{ product_id: string; cost_price: number | null; cost_notes: string | null }>).forEach(
+    (f) => {
+      finMap.set(f.product_id, { cost_price: f.cost_price, cost_notes: f.cost_notes });
+    }
+  );
+
+  const items: InventoryItemRecord[] = ((rawProducts ?? []) as Array<Record<string, unknown>>).map(
+    (row, idx) => {
+      const id = String(row.id);
+      const attrs = (row.attributes as Record<string, string | number | string[]> | null) ?? {};
+      const imgs = Array.isArray(row.images)
+        ? (row.images as Array<{ id?: string; url?: string }>)
+            .filter((i) => Boolean(i?.url))
+            .map((i, j) => ({ id: i.id ?? `img_${j + 1}`, url: i.url! }))
+        : [];
+      const fin = finMap.get(id);
+      const zoneCode =
+        (row.zone_code as string | null) ??
+        (typeof attrs.zone_code === 'string' ? attrs.zone_code : null);
+      const shortCode =
+        (row.short_code as string | null) ??
+        (typeof attrs.short_code === 'string'
+          ? attrs.short_code
+          : `${zoneCode || 'KHO'}-${String(idx + 1).padStart(3, '0')}`);
+      const isPrecious =
+        typeof row.is_precious === 'boolean'
+          ? row.is_precious
+          : attrs.is_precious === 'true';
+
+      return {
+        id,
+        short_code: shortCode,
+        title: (row.title as string | null) ?? 'Sản phẩm 2nd',
+        brand: (row.brand as string | null) ?? null,
+        category_slug: (row.category_slug as string | null) ?? null,
+        item_family:
+          (row.item_family as string | null) ??
+          (typeof attrs.item_family === 'string' ? attrs.item_family : null),
+        zone_code: zoneCode,
+        inventory_status: normalizeInventoryStatus({
+          inventory_status: row.inventory_status as string | null,
+          sale_status: row.sale_status as string | null,
+          attributes: attrs,
+        }),
+        sale_status:
+          row.sale_status === 'sold' || row.sale_status === 'reserved'
+            ? row.sale_status
+            : 'available',
+        is_precious: isPrecious,
+        condition_percent: typeof row.condition_percent === 'number' ? row.condition_percent : null,
+        condition_notes: (row.condition_notes as string | null) ?? null,
+        listed_price: typeof row.listed_price === 'number' ? row.listed_price : null,
+        sold_price: typeof row.sold_price === 'number' ? row.sold_price : null,
+        cost_price: fin?.cost_price ?? null,
+        cost_notes: fin?.cost_notes ?? null,
+        quantity: typeof row.quantity === 'number' && row.quantity > 0 ? row.quantity : 1,
+        inbound_at:
+          (row.inbound_at as string | null) ??
+          (row.created_at as string | null) ??
+          new Date().toISOString(),
+        outbound_at:
+          (row.outbound_at as string | null) ?? (row.sold_at as string | null) ?? null,
+        image_url: imgs[0]?.url ?? null,
+        images: imgs,
+        attributes: attrs,
+      };
+    }
+  );
+
+  const zones: StorageZone[] = ((rawZones ?? []) as StorageZone[]);
+  return { zones, items, security };
+}
+
+export function evaluateCommandGuardrails(
+  command: InventoryCommand,
+  items: InventoryItemRecord[],
+  security: SecurityGuardrailConfig
+): { level: GuardrailLevel; affectedCount: number; reason: string } {
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const targets = (command.productIds ?? [])
+    .map((id) => byId.get(id))
+    .filter((i): i is InventoryItemRecord => Boolean(i));
+
+  const affectedCount =
+    command.type === 'upsert_zones'
+      ? Array.isArray(command.params?.zones)
+        ? command.params.zones.length
+        : 1
+      : command.type === 'bulk_sell_except_precious'
+        ? items.filter(
+            (i) =>
+              i.inventory_status === 'in_vault' &&
+              !i.is_precious &&
+              (!command.params?.zone_code || i.zone_code === command.params.zone_code)
+          ).length
+        : targets.length;
+
+  // Hard block if user disabled chat delete in security settings
+  if (command.type === 'delete_products' && !security.allowChatDelete) {
+    return {
+      level: 'blocked',
+      affectedCount,
+      reason:
+        'Quyền Xóa sản phẩm qua Chat đang TẮT trong Cài đặt Bảo mật. Hãy bật lại nếu bạn muốn dùng lệnh xóa.',
+    };
+  }
+
+  // Level 3: High-Security PIN Required
+  if (command.type === 'delete_products') {
+    return {
+      level: 'pin_required',
+      affectedCount,
+      reason: `Xóa vĩnh viễn ${affectedCount} sản phẩm khỏi kho yêu cầu Mật khẩu Bảo mật.`,
+    };
+  }
+
+  if (command.type === 'bulk_sell_except_precious') {
+    return {
+      level: 'pin_required',
+      affectedCount,
+      reason: `Đưa hàng loạt ${affectedCount} món trong kho lên kệ bán (giữ đồ quý) yêu cầu Mật khẩu Bảo mật.`,
+    };
+  }
+
+  if (command.type === 'toggle_precious' && command.params?.is_precious === false) {
+    return {
+      level: 'pin_required',
+      affectedCount,
+      reason: `Mở khóa "Đồ quý giá 🔒" cho ${affectedCount} món yêu cầu Mật khẩu Bảo mật.`,
+    };
+  }
+
+  if (command.type === 'reveal_cost_report') {
+    return {
+      level: 'pin_required',
+      affectedCount: items.length,
+      reason: 'Xem báo cáo tổng hợp Giá vốn & Lãi ròng chi tiết yêu cầu Mật khẩu Bảo mật.',
+    };
+  }
+
+  if (
+    command.type === 'update_prices' &&
+    typeof command.params?.percent_delta === 'number' &&
+    command.params.percent_delta <= -security.priceDropPinThresholdPercent
+  ) {
+    return {
+      level: 'pin_required',
+      affectedCount,
+      reason: `Giảm giá sâu ${Math.abs(command.params.percent_delta)}% (vượt ngưỡng ${security.priceDropPinThresholdPercent}%) yêu cầu Mật khẩu Bảo mật.`,
+    };
+  }
+
+  if (
+    (command.type === 'set_cost_prices' || command.type === 'allocate_receipt_cost') &&
+    targets.some((t) => t.cost_price !== null) &&
+    targets.length > 1
+  ) {
+    return {
+      level: 'pin_required',
+      affectedCount,
+      reason: `Ghi đè giá vốn đã có của ${affectedCount} sản phẩm yêu cầu Mật khẩu Bảo mật.`,
+    };
+  }
+
+  if (affectedCount > security.maxBulkItemsPerCommand) {
+    return {
+      level: 'pin_required',
+      affectedCount,
+      reason: `Lệnh tác động ${affectedCount} món, vượt giới hạn mặc định ${security.maxBulkItemsPerCommand} món/lệnh.`,
+    };
+  }
+
+  // Level 1: Safe auto-execution (creating zones, filling missing cost/zone)
+  if (command.type === 'upsert_zones') {
+    return { level: 'auto', affectedCount, reason: 'Khai báo/cập nhật sơ đồ khu vực kho.' };
+  }
+
+  if (
+    command.type === 'assign_zone' &&
+    targets.every((t) => !t.zone_code) &&
+    targets.length <= security.maxBulkItemsPerCommand
+  ) {
+    return { level: 'auto', affectedCount, reason: 'Gán khu vực cho các món chưa có vị trí.' };
+  }
+
+  if (
+    (command.type === 'set_cost_prices' || command.type === 'allocate_receipt_cost') &&
+    targets.every((t) => t.cost_price === null) &&
+    targets.length <= security.maxBulkItemsPerCommand
+  ) {
+    return { level: 'auto', affectedCount, reason: 'Điền bổ sung giá vốn cho các món còn trống.' };
+  }
+
+  // Level 2: Standard 1-tap confirmation
+  return {
+    level: 'confirm',
+    affectedCount,
+    reason: `Xác nhận trước khi cập nhật ${affectedCount} món hàng.`,
+  };
+}
+
+export async function executeInventoryCommand(
+  supabase: SupabaseClient,
+  sellerId: string,
+  command: InventoryCommand,
+  items: InventoryItemRecord[]
+): Promise<{ message: string; affectedCount: number }> {
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const targets = (command.productIds ?? [])
+    .map((id) => byId.get(id))
+    .filter((i): i is InventoryItemRecord => Boolean(i));
+
+  let affectedCount = 0;
+  let message = 'Đã thực thi lệnh kho.';
+
+  if (command.type === 'upsert_zones') {
+    const rawZones = Array.isArray(command.params?.zones)
+      ? (command.params.zones as Array<{ code?: string; name?: string; description?: string }>)
+      : [];
+    const validZones = rawZones
+      .filter((z) => z?.code && z?.name)
+      .map((z) => ({
+        seller_id: sellerId,
+        code: String(z.code).toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 12),
+        name: String(z.name).trim().slice(0, 60),
+        description: z.description ? String(z.description).trim().slice(0, 140) : null,
+      }))
+      .filter((z) => z.code.length > 0);
+
+    if (validZones.length > 0) {
+      await supabase
+        .from('storage_zones')
+        .upsert(validZones, { onConflict: 'seller_id,code' });
+      affectedCount = validZones.length;
+      message = `Đã cập nhật ${validZones.length} khu vực kho: ${validZones
+        .map((z) => `${z.code} (${z.name})`)
+        .join(', ')}.`;
+    }
+  } else if (command.type === 'assign_zone') {
+    const zoneCode = String(command.params?.zone_code ?? '')
+      .toUpperCase()
+      .replace(/[^A-Z0-9_-]/g, '')
+      .slice(0, 12);
+    if (zoneCode && targets.length > 0) {
+      for (let i = 0; i < targets.length; i += 1) {
+        const item = targets[i]!;
+        const nextShort = `${zoneCode}-${String(items.length + i + 1).padStart(3, '0')}`;
+        await supabase
+          .from('products')
+          .update({
+            zone_code: zoneCode,
+            short_code: item.short_code.startsWith(`${zoneCode}-`) ? item.short_code : nextShort,
+          })
+          .eq('id', item.id)
+          .eq('seller_id', sellerId);
+      }
+      affectedCount = targets.length;
+      message = `Đã chuyển ${affectedCount} món sang Khu ${zoneCode}.`;
+    }
+  } else if (command.type === 'set_cost_prices') {
+    const unitCost = Number(command.params?.cost_price ?? 0);
+    const notes = typeof command.params?.notes === 'string' ? command.params.notes : null;
+    if (unitCost >= 0 && targets.length > 0) {
+      const rows = targets.map((t) => ({
+        product_id: t.id,
+        seller_id: sellerId,
+        cost_price: Math.round(unitCost),
+        cost_notes: notes,
+        updated_at: new Date().toISOString(),
+      }));
+      await supabase
+        .from('product_private_financials')
+        .upsert(rows, { onConflict: 'product_id' });
+      affectedCount = targets.length;
+      message = `Đã cập nhật giá vốn ${Math.round(unitCost).toLocaleString('vi-VN')}đ cho ${affectedCount} món.`;
+    }
+  } else if (command.type === 'allocate_receipt_cost') {
+    const totalAmount = Math.max(0, Number(command.params?.total_amount_vnd ?? 0));
+    const shippingFee = Math.max(0, Number(command.params?.shipping_fee_vnd ?? 0));
+    const method =
+      command.params?.allocation_method === 'equal' ? 'equal' : 'by_market_value';
+    const supplier =
+      typeof command.params?.supplier_name === 'string' ? command.params.supplier_name : null;
+
+    if (totalAmount > 0 && targets.length > 0) {
+      const grandTotal = totalAmount + shippingFee;
+      const { data: receiptRow } = await supabase
+        .from('inventory_receipts')
+        .insert({
+          seller_id: sellerId,
+          supplier_name: supplier,
+          total_amount_vnd: Math.round(totalAmount),
+          shipping_fee_vnd: Math.round(shippingFee),
+          allocation_method: method,
+          notes: command.summary,
+        })
+        .select('id')
+        .single();
+
+      const receiptId = (receiptRow as { id?: string } | null)?.id ?? null;
+      const totalMarket = targets.reduce((s, t) => s + Math.max(10_000, t.listed_price ?? 100_000), 0);
+
+      const rows = targets.map((t) => {
+        const allocated =
+          method === 'equal'
+            ? roundVndPrice(grandTotal / targets.length)
+            : roundVndPrice(
+                grandTotal * (Math.max(10_000, t.listed_price ?? 100_000) / Math.max(1, totalMarket))
+              );
+        return {
+          product_id: t.id,
+          seller_id: sellerId,
+          cost_price: allocated,
+          receipt_id: receiptId,
+          cost_notes: `Phân bổ từ biên lai ${grandTotal.toLocaleString('vi-VN')}đ (${
+            method === 'equal' ? 'chia đều' : 'theo tỉ trọng giá trị'
+          })`,
+          updated_at: new Date().toISOString(),
+        };
+      });
+
+      await supabase
+        .from('product_private_financials')
+        .upsert(rows, { onConflict: 'product_id' });
+      affectedCount = targets.length;
+      message = `Đã tạo biên lai ${grandTotal.toLocaleString('vi-VN')}đ và phân bổ giá vốn cho ${affectedCount} món (${
+        method === 'equal' ? 'chia đều' : 'theo tỉ trọng giá bán'
+      }).`;
+    }
+  } else if (command.type === 'update_prices') {
+    const fixedPrice =
+      typeof command.params?.fixed_price === 'number' ? command.params.fixed_price : null;
+    const percentDelta =
+      typeof command.params?.percent_delta === 'number' ? command.params.percent_delta : null;
+    const scenario =
+      typeof command.params?.scenario === 'string'
+        ? (command.params.scenario as PricingScenario)
+        : null;
+
+    for (const t of targets) {
+      let nextPrice = t.listed_price ?? 0;
+      if (fixedPrice !== null && fixedPrice >= 0) {
+        nextPrice = Math.round(fixedPrice);
+      } else if (percentDelta !== null && nextPrice > 0) {
+        nextPrice = roundVndPrice(nextPrice * (1 + percentDelta / 100));
+      } else if (scenario && nextPrice > 0) {
+        nextPrice = applyScenarioToMarketBaseline(nextPrice, scenario);
+      }
+      await supabase
+        .from('products')
+        .update({ listed_price: nextPrice })
+        .eq('id', t.id)
+        .eq('seller_id', sellerId);
+    }
+    affectedCount = targets.length;
+    message = `Đã cập nhật giá bán cho ${affectedCount} món.`;
+  } else if (command.type === 'set_inventory_status') {
+    const nextInv = (command.params?.inventory_status as InventoryStatus) || 'listed';
+    const nextSale =
+      nextInv === 'sold' ? 'sold' : nextInv === 'reserved' ? 'reserved' : 'available';
+    const nowIso = new Date().toISOString();
+
+    for (const t of targets) {
+      await supabase
+        .from('products')
+        .update({
+          inventory_status: nextInv,
+          sale_status: nextSale,
+          outbound_at: nextInv === 'sold' ? nowIso : t.outbound_at,
+          sold_at: nextInv === 'sold' ? nowIso : null,
+          sold_price:
+            nextInv === 'sold'
+              ? (Number(command.params?.sold_price) || t.listed_price || 0)
+              : null,
+        })
+        .eq('id', t.id)
+        .eq('seller_id', sellerId);
+    }
+    affectedCount = targets.length;
+    message = `Đã chuyển trạng thái ${affectedCount} món sang "${nextInv}".`;
+  } else if (command.type === 'bulk_sell_except_precious') {
+    const zoneFilter =
+      typeof command.params?.zone_code === 'string' ? command.params.zone_code.toUpperCase() : null;
+    const scenario =
+      typeof command.params?.scenario === 'string'
+        ? (command.params.scenario as PricingScenario)
+        : null;
+    const eligible = items.filter(
+      (i) =>
+        i.inventory_status === 'in_vault' &&
+        !i.is_precious &&
+        (!zoneFilter || i.zone_code === zoneFilter)
+    );
+
+    for (const t of eligible) {
+      const nextPrice =
+        scenario && t.listed_price
+          ? applyScenarioToMarketBaseline(t.listed_price, scenario)
+          : t.listed_price;
+      await supabase
+        .from('products')
+        .update({
+          inventory_status: 'listed',
+          sale_status: 'available',
+          listed_price: nextPrice,
+        })
+        .eq('id', t.id)
+        .eq('seller_id', sellerId);
+    }
+    affectedCount = eligible.length;
+    message = `Đã giữ an toàn toàn bộ đồ quý giá 🔒 và đưa ${affectedCount} món còn lại${
+      zoneFilter ? ` ở Khu ${zoneFilter}` : ''
+    } lên kệ bán!`;
+  } else if (command.type === 'toggle_precious') {
+    const lock = Boolean(command.params?.is_precious);
+    for (const t of targets) {
+      await supabase
+        .from('products')
+        .update({
+          is_precious: lock,
+          ...(lock ? { inventory_status: 'in_vault' } : {}),
+        })
+        .eq('id', t.id)
+        .eq('seller_id', sellerId);
+    }
+    affectedCount = targets.length;
+    message = lock
+      ? `Đã khóa ${affectedCount} món thành Đồ quý giá 🔒 (rút về kho riêng).`
+      : `Đã mở khóa Đồ quý giá cho ${affectedCount} món.`;
+  } else if (command.type === 'update_item_fields') {
+    const patch: Record<string, unknown> = {};
+    if (typeof command.params?.item_family === 'string') patch.item_family = command.params.item_family;
+    if (typeof command.params?.condition_notes === 'string') {
+      patch.condition_notes = command.params.condition_notes;
+    }
+    if (Object.keys(patch).length > 0 && targets.length > 0) {
+      for (const t of targets) {
+        await supabase
+          .from('products')
+          .update(patch)
+          .eq('id', t.id)
+          .eq('seller_id', sellerId);
+      }
+      affectedCount = targets.length;
+      message = `Đã cập nhật thông tin cho ${affectedCount} món.`;
+    }
+  } else if (command.type === 'delete_products') {
+    const ids = targets.map((t) => t.id);
+    if (ids.length > 0) {
+      await supabase.from('products').delete().in('id', ids).eq('seller_id', sellerId);
+      affectedCount = ids.length;
+      message = `Đã xóa vĩnh viễn ${affectedCount} món khỏi kho.`;
+    }
+  } else if (command.type === 'reveal_cost_report') {
+    const stats = computeInventoryStats(items);
+    affectedCount = items.length;
+    message = `📊 Báo cáo Giá vốn & Tài sản (Đã xác thực):\n• Tổng tồn kho: ${stats.totalItems} món (Trong kho: ${stats.inVaultCount} · Đang bán: ${stats.listedCount} · Đồ quý: ${stats.preciousCount})\n• Tổng giá vốn đang nắm: ${stats.totalCostVnd.toLocaleString('vi-VN')}đ\n• Tổng giá niêm yết/ước tính: ${stats.totalListedValueVnd.toLocaleString('vi-VN')}đ\n• Lãi gộp kỳ vọng: ${(stats.totalListedValueVnd - stats.totalCostVnd).toLocaleString('vi-VN')}đ`;
+  }
+
+  // Record audit log (best effort)
+  await supabase
+    .from('inventory_audit_logs')
+    .insert({
+      seller_id: sellerId,
+      action_type: command.type,
+      affected_count: affectedCount,
+      summary: message,
+      payload: command.params ?? {},
+    })
+    .then(() => undefined, () => undefined);
+
+  return { message, affectedCount };
+}
+
+export interface ChatTurnResult {
+  reply: string;
+  matchedItems: InventoryItemRecord[];
+  executedSummary?: string;
+  pendingAction?: PendingCommandEnvelope;
+  alerts: ReturnType<typeof buildProactiveAlerts>;
+}
+
+export async function processInventoryChatMessage(
+  supabase: SupabaseClient,
+  sellerId: string,
+  userMessage: string,
+  receiptImage?: { base64: string; mimeType: string } | null
+): Promise<ChatTurnResult> {
+  const { zones, items, security } = await loadSellerInventorySnapshot(supabase, sellerId);
+  const stats = computeInventoryStats(items);
+  const alerts = buildProactiveAlerts(stats);
+
+  // Compact context for Gemini so it can answer ANY query and plan ANY command accurately
+  const compactItems = items.slice(0, 100).map((i) => ({
+    id: i.id,
+    code: i.short_code,
+    title: i.title,
+    family: i.item_family,
+    cat: i.category_slug,
+    zone: i.zone_code,
+    status: i.inventory_status,
+    precious: i.is_precious,
+    price: i.listed_price,
+    cost: i.cost_price,
+    qty: i.quantity,
+    in_date: i.inbound_at.slice(0, 10),
+    out_date: i.outbound_at ? i.outbound_at.slice(0, 10) : null,
+  }));
+
+  const systemPrompt = [
+    'Bạn là Trợ lý Điều hành Kho & Tài sản Vật lý thông minh (tiếng Việt).',
+    'Mọi hoạt động của kho đều có thể điều khiển qua câu lệnh có cấu trúc dưới đây.',
+    `Sơ đồ Khu vực hiện có: ${JSON.stringify(zones.map((z) => ({ code: z.code, name: z.name })))}`,
+    `Thống kê kho: ${JSON.stringify(stats)}`,
+    `Danh sách sản phẩm trong kho (tối đa 100 món gần nhất): ${JSON.stringify(compactItems)}`,
+    '',
+    'QUY TẮC TRẢ LỜI — CHỈ TRẢ VỀ DUY NHẤT 1 JSON HỢP LỆ (KHÔNG MARKDOWN):',
+    '{',
+    '  "reply": "Câu trả lời ngắn gọn, tự nhiên, rõ ràng bằng tiếng Việt cho chủ kho",',
+    '  "matched_item_ids": ["uuid1", "uuid2"],',
+    '  "command": null | {',
+    '    "type": "upsert_zones | assign_zone | set_cost_prices | allocate_receipt_cost | update_prices | set_inventory_status | bulk_sell_except_precious | toggle_precious | update_item_fields | delete_products | reveal_cost_report",',
+    '    "summary": "Mô tả ngắn lệnh sẽ làm gì",',
+    '    "productIds": ["uuid..."],',
+    '    "params": {}',
+    '  }',
+    '}',
+    '',
+    'Hướng dẫn params theo từng command.type:',
+    '- upsert_zones: params = { zones: [{ code: "A", name: "Khu A - Tranh", description: "..." }] }',
+    '- assign_zone: productIds = [...], params = { zone_code: "B" }',
+    '- set_cost_prices: productIds = [...], params = { cost_price: 250000, notes: "..." }',
+    '- allocate_receipt_cost: productIds = [...], params = { total_amount_vnd: 3000000, shipping_fee_vnd: 0, allocation_method: "by_market_value" | "equal", supplier_name: "..." }',
+    '- update_prices: productIds = [...], params = { fixed_price?: 500000, percent_delta?: -20, scenario?: "clearance"|"quick_pass"|"standard"|"collectible" }',
+    '- set_inventory_status: productIds = [...], params = { inventory_status: "in_vault"|"listed"|"reserved"|"sold", sold_price?: 500000 }',
+    '- bulk_sell_except_precious: params = { zone_code?: "A", scenario?: "quick_pass"|"clearance" }',
+    '- toggle_precious: productIds = [...], params = { is_precious: true | false }',
+    '- update_item_fields: productIds = [...], params = { item_family?: "...", condition_notes?: "..." }',
+    '- delete_products: productIds = [...]',
+    '- reveal_cost_report: params = {}',
+    'Nếu người dùng gửi kèm ảnh biên lai, hãy đọc tổng tiền, ngày, phí ship và đề xuất allocate_receipt_cost vào các món phù hợp (hoặc hỏi xác nhận món nào nếu mơ hồ).',
+  ].join('\n');
+
+  const ai = createGeminiClient();
+  const parts: Array<{ text: string } | { inlineData: { data: string; mimeType: string } }> = [
+    { text: systemPrompt },
+    { text: `Yêu cầu của chủ kho: "${userMessage}"` },
+  ];
+  if (receiptImage) {
+    parts.push({ inlineData: { data: receiptImage.base64, mimeType: receiptImage.mimeType } });
+  }
+
+  const response = await ai.models.generateContent({
+    model: APP_CONFIG.ai.model,
+    contents: [{ role: 'user', parts }],
+    config: {
+      responseMimeType: 'application/json',
+      maxOutputTokens: 1536,
+    },
+  });
+
+  const parsed = safeParseAiJson(response.text?.trim() || '{}') as {
+    reply?: string;
+    matched_item_ids?: string[];
+    command?: InventoryCommand | null;
+  };
+
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const matchedItems = (parsed.matched_item_ids ?? [])
+    .map((id) => byId.get(id))
+    .filter((i): i is InventoryItemRecord => Boolean(i))
+    .slice(0, 12);
+
+  const reply = parsed.reply?.trim() || 'Mình đã kiểm tra kho của bạn.';
+  let executedSummary: string | undefined;
+  let pendingAction: PendingCommandEnvelope | undefined;
+
+  if (parsed.command && parsed.command.type) {
+    const evalResult = evaluateCommandGuardrails(parsed.command, items, security);
+    if (evalResult.level === 'auto') {
+      const exec = await executeInventoryCommand(supabase, sellerId, parsed.command, items);
+      executedSummary = exec.message;
+    } else {
+      pendingAction = {
+        command: parsed.command,
+        level: evalResult.level,
+        affectedCount: evalResult.affectedCount,
+        reason: evalResult.reason,
+      };
+    }
+  }
+
+  // Persist chat turns (best effort)
+  await supabase
+    .from('inventory_chat_messages')
+    .insert([
+      { seller_id: sellerId, role: 'user', content: userMessage },
+      {
+        seller_id: sellerId,
+        role: 'assistant',
+        content: executedSummary ? `${reply}\n\n✅ ${executedSummary}` : reply,
+      },
+    ])
+    .then(() => undefined, () => undefined);
+
+  return { reply, matchedItems, executedSummary, pendingAction, alerts };
+}
