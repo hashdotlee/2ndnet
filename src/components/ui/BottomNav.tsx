@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { BarChart3, Home, MessageSquareText, Network, Plus, User } from 'lucide-react';
+import { Compass, MessageSquareText, User } from 'lucide-react';
 
 interface BottomNavProps {
   isAuthenticated: boolean;
@@ -10,72 +10,45 @@ interface BottomNavProps {
 
 export function BottomNav({ isAuthenticated }: BottomNavProps) {
   const pathname = usePathname();
-  const isHome = pathname === '/';
-  const isChat = pathname === '/chat';
-  const isGraph = pathname === '/graph';
-  const isDashboard = pathname === '/dashboard';
+  const isChat = pathname === '/chat' || pathname === '/';
+  const isExplore = pathname === '/graph';
 
   return (
     <nav
       aria-label="Điều hướng chính"
       className="fixed right-0 bottom-0 left-0 z-30 border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)]/95 backdrop-blur-md"
     >
-      <div className="mx-auto flex h-16 max-w-[480px] items-center justify-around px-2">
+      <div className="mx-auto grid h-16 max-w-[480px] grid-cols-2 items-center gap-2 px-4">
         <Link
-          href={isAuthenticated ? '/chat' : '/'}
+          href={isAuthenticated ? '/chat' : '/login'}
           prefetch
           aria-label="Trợ lý Kho"
-          className={`flex h-[var(--touch-target)] min-w-[52px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
-            isChat ? 'text-[var(--accent-primary)]' : 'text-[var(--text-muted)]'
+          className={`flex h-11 items-center justify-center gap-2 rounded-full text-[13.5px] font-semibold transition-all active:scale-95 ${
+            isChat
+              ? 'bg-[var(--accent-primary)] text-white shadow-sm'
+              : 'bg-[var(--bg-surface)] text-[var(--text-secondary)]'
           }`}
         >
-          <MessageSquareText className="h-5 w-5" />
-          <span>Trợ lý</span>
+          {isAuthenticated ? (
+            <MessageSquareText className="h-4.5 w-4.5" />
+          ) : (
+            <User className="h-4.5 w-4.5" />
+          )}
+          <span>{isAuthenticated ? 'Trợ lý' : 'Đăng nhập'}</span>
         </Link>
 
         <Link
-          href={isAuthenticated ? '/graph' : '/'}
+          href={isAuthenticated ? '/graph' : '/login'}
           prefetch
-          aria-label="Đồ thị Tri thức Kho"
-          className={`flex h-[var(--touch-target)] min-w-[52px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
-            isGraph ? 'text-[var(--accent-primary)]' : 'text-[var(--text-muted)]'
+          aria-label="Khám phá Kho"
+          className={`flex h-11 items-center justify-center gap-2 rounded-full text-[13.5px] font-semibold transition-all active:scale-95 ${
+            isExplore
+              ? 'bg-[var(--accent-primary)] text-white shadow-sm'
+              : 'bg-[var(--bg-surface)] text-[var(--text-secondary)]'
           }`}
         >
-          <Network className="h-5 w-5" />
-          <span>Đồ thị</span>
-        </Link>
-
-        <Link
-          href="/capture"
-          prefetch
-          aria-label="Chụp hoặc tải ảnh nhập kho"
-          className="flex h-11 w-13 items-center justify-center rounded-[16px] bg-[var(--accent-primary)] text-[var(--accent-foreground)] shadow-md transition-transform active:scale-95"
-        >
-          <Plus className="h-6 w-6 stroke-[2.5]" />
-        </Link>
-
-        <Link
-          href="/"
-          prefetch
-          aria-label="Kệ bán"
-          className={`flex h-[var(--touch-target)] min-w-[52px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
-            isHome ? 'text-[var(--accent-primary)]' : 'text-[var(--text-muted)]'
-          }`}
-        >
-          <Home className="h-5 w-5" />
-          <span>Kệ bán</span>
-        </Link>
-
-        <Link
-          href={isAuthenticated ? '/dashboard' : '/login'}
-          prefetch
-          aria-label={isAuthenticated ? 'Thống kê doanh thu' : 'Đăng nhập'}
-          className={`flex h-[var(--touch-target)] min-w-[52px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
-            isDashboard ? 'text-[var(--accent-primary)]' : 'text-[var(--text-muted)]'
-          }`}
-        >
-          {isAuthenticated ? <BarChart3 className="h-5 w-5" /> : <User className="h-5 w-5" />}
-          <span>{isAuthenticated ? 'Thống kê' : 'Đăng nhập'}</span>
+          <Compass className="h-4.5 w-4.5" />
+          <span>Khám phá</span>
         </Link>
       </div>
     </nav>

@@ -167,6 +167,103 @@ export function computeInventoryStats(
   };
 }
 
+export interface InboundLotGroup {
+  id: string;
+  label: string;
+  startedAt: string;
+  endedAt: string;
+  items: InventoryItemRecord[];
+  totalCostVnd: number;
+  totalListedVnd: number;
+  hasReceipt: boolean;
+}
+
+export interface WarehouseHealthReport {
+  scorePercent: number;
+  totalActive: number;
+  missingCost: InventoryItemRecord[];
+  missingZone: InventoryItemRecord[];
+  missingPrice: InventoryItemRecord[];
+  missingDimensions: InventoryItemRecord[];
+}
+
+/**
+ * Automatically groups items whose inbound timestamps are close to each other
+ * (within `windowMinutes`, default 120 min) into logical Inbound Lots (Lô hàng).
+ */
+export function groupItemsIntoLots(
+  items: InventoryItemRecord[],
+  windowMinutes = 120
+): InboundLotGroup[] {
+  if (items.length === 0) return [];
+  const sorted = [...items].sort(
+    (a, b) => new Date(b.inbound_at).getTime() - new Date(a.inbound_at).getTime()
+  );
+
+  const windowMs = windowMinutes * 60 * 1000;
+  const groups: InventoryItemRecord[][] = [];
+
+  for (const item of sorted) {
+    const t = new Date(item.inbound_at).getTime();
+    const lastGroup = groups[groups.length - 1];
+    if (!lastGroup) {
+      groups.push([item]);
+      continue;
+    }
+    const prevTime = new Date(lastGroup[lastGroup.length - 1]!.inbound_at).getTime();
+    if (Math.abs(prevTime - t) <= windowMs) {
+      lastGroup.push(item);
+    } else {
+      groups.push([item]);
+    }
+  }
+
+  return groups.map((grp, idx) => {
+    const newest = grp[0]!.inbound_at;
+    const oldest = grp[grp.length - 1]!.inbound_at;
+    const d = new Date(newest);
+    const dayStr = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+    const timeStr = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    return {
+      id: `lot_${idx + 1}_${newest.slice(0, 13)}`,
+      label: `Lô ${dayStr} · ${timeStr}`,
+      startedAt: oldest,
+      endedAt: newest,
+      items: grp,
+      totalCostVnd: grp.reduce((s, i) => s + (i.cost_price ?? 0) * Math.max(1, i.quantity), 0),
+      totalListedVnd: grp.reduce((s, i) => s + (i.listed_price ?? 0) * Math.max(1, i.quantity), 0),
+      hasReceipt: grp.some((i) => Boolean(i.cost_notes?.toLowerCase().includes('biên lai'))),
+    };
+  });
+}
+
+export function computeWarehouseHealth(items: InventoryItemRecord[]): WarehouseHealthReport {
+  const active = items.filter(
+    (i) => i.inventory_status !== 'sold' && i.inventory_status !== 'archived'
+  );
+  const missingCost = active.filter((i) => i.cost_price === null);
+  const missingZone = active.filter((i) => !i.zone_code);
+  const missingPrice = active.filter((i) => !i.listed_price || i.listed_price <= 0);
+  const missingDimensions = active.filter(
+    (i) => !i.attributes?.dim_width_cm && !i.attributes?.dim_height_cm
+  );
+
+  const totalChecks = Math.max(1, active.length * 3);
+  const filledChecks =
+    totalChecks - missingCost.length - missingZone.length - missingPrice.length;
+  const scorePercent =
+    active.length === 0 ? 100 : Math.max(0, Math.min(100, Math.round((filledChecks / totalChecks) * 100)));
+
+  return {
+    scorePercent,
+    totalActive: active.length,
+    missingCost,
+    missingZone,
+    missingPrice,
+    missingDimensions,
+  };
+}
+
 export function buildProactiveAlerts(stats: InventoryStatsSummary): ProactiveAlert[] {
   const alerts: ProactiveAlert[] = [];
   if (stats.missingCostCount > 0) {
@@ -175,7 +272,7 @@ export function buildProactiveAlerts(stats: InventoryStatsSummary): ProactiveAle
       kind: 'missing_cost',
       label: `${stats.missingCostCount} món thiếu giá vốn`,
       count: stats.missingCostCount,
-      prompt: 'Liệt kê các món chưa có giá vốn kèm ngày nhập và chủng loại giúp tôi',
+      prompt: '/suckhoe',
     });
   }
   if (stats.missingZoneCount > 0) {
@@ -184,7 +281,7 @@ export function buildProactiveAlerts(stats: InventoryStatsSummary): ProactiveAle
       kind: 'missing_zone',
       label: `${stats.missingZoneCount} món chưa gán khu`,
       count: stats.missingZoneCount,
-      prompt: 'Những món nào chưa được gán khu vực trong kho?',
+      prompt: '/suckhoe',
     });
   }
   return alerts;

@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 import { AppViewport } from '@/components/ui';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
@@ -10,7 +11,9 @@ export default async function InventoryChatPage() {
 
   return (
     <AppViewport>
-      <InventoryChatWorkspace />
+      <Suspense fallback={null}>
+        <InventoryChatWorkspace />
+      </Suspense>
     </AppViewport>
   );
 }

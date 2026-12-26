@@ -230,13 +230,15 @@ export function CameraWorkspace({
 
       const res = await fetch('/api/products/publish', { method: 'POST', body: fd });
       const raw = await res.text();
-      const json = raw ? (JSON.parse(raw) as { ok?: boolean; message?: string }) : null;
+      const json = raw
+        ? (JSON.parse(raw) as { ok?: boolean; shortCode?: string; message?: string })
+        : null;
 
       if (!res.ok || !json?.ok) {
         throw new Error(json?.message ?? `Đăng bài thất bại (HTTP ${res.status}).`);
       }
 
-      router.push('/');
+      router.push(json.shortCode ? `/chat?added=${encodeURIComponent(json.shortCode)}` : '/chat');
       router.refresh();
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Lỗi khi đăng bài.');

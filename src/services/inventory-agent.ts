@@ -5,6 +5,8 @@ import { createGeminiClient } from '@/lib/gemini';
 import {
   buildProactiveAlerts,
   computeInventoryStats,
+  computeWarehouseHealth,
+  groupItemsIntoLots,
   normalizeInventoryStatus,
   type GuardrailLevel,
   type InventoryCommand,
@@ -531,6 +533,7 @@ export interface ChatTurnResult {
   matchedItems: InventoryItemRecord[];
   executedSummary?: string;
   pendingAction?: PendingCommandEnvelope;
+  requestInput?: 'visual_search' | 'receipt_optional' | 'capture_new' | 'open_settings';
   alerts: ReturnType<typeof buildProactiveAlerts>;
 }
 
@@ -543,6 +546,99 @@ export async function processInventoryChatMessage(
   const { zones, items, security } = await loadSellerInventorySnapshot(supabase, sellerId);
   const stats = computeInventoryStats(items);
   const alerts = buildProactiveAlerts(stats);
+  const cmdLower = userMessage.trim().toLowerCase();
+
+  // Instant deterministic slash commands (0 AI latency, 0 token cost!)
+  if (cmdLower === '/suckhoe' || cmdLower.startsWith('/suckhoe ')) {
+    const health = computeWarehouseHealth(items);
+    const lines = [
+      `🩺 Sức khỏe Kho hiện tại: **${health.scorePercent}%** (${health.totalActive} món đang hoạt động)`,
+      `• Thiếu giá vốn: ${health.missingCost.length} món`,
+      `• Chưa gán khu vực: ${health.missingZone.length} món`,
+      `• Chưa có giá bán: ${health.missingPrice.length} món`,
+      `• Chưa có kích thước: ${health.missingDimensions.length} món`,
+    ];
+    const priorityItems = [
+      ...health.missingCost,
+      ...health.missingZone.filter((i) => !health.missingCost.some((c) => c.id === i.id)),
+    ].slice(0, 8);
+    if (priorityItems.length > 0) {
+      lines.push(
+        '',
+        'Bạn có thể nói/nhắn trực tiếp để bổ sung (VD: "Gán #KHO-001 vào Khu A, giá vốn 150k").'
+      );
+    } else {
+      lines.push('', '✨ Kho của bạn đang rất sạch sẽ và đầy đủ thông tin!');
+    }
+    return { reply: lines.join('\n'), matchedItems: priorityItems, alerts };
+  }
+
+  if (cmdLower === '/lo' || cmdLower.startsWith('/lo ')) {
+    const lots = groupItemsIntoLots(items).slice(0, 5);
+    if (lots.length === 0) {
+      return {
+        reply: 'Chưa có lô nhập hàng nào. Bạn bấm nhập kho để tạo lô đầu tiên nhé.',
+        matchedItems: [],
+        requestInput: 'capture_new',
+        alerts,
+      };
+    }
+    const lines = [
+      `📦 **${lots.length} Lô nhập hàng gần nhất** (tự động gom theo thời gian nhập gần nhau):`,
+      ...lots.map(
+        (l) =>
+          `• **${l.label}**: ${l.items.length} món · Vốn: ${l.totalCostVnd.toLocaleString('vi-VN')}đ ${
+            l.hasReceipt ? '· 🧾 Đã có biên lai' : '· (Chưa kèm biên lai)'
+          }`
+      ),
+      '',
+      'Nếu muốn lưu ảnh biên lai làm bằng chứng cho lô gần nhất, bạn có thể đính kèm bên dưới (tùy chọn).',
+    ];
+    return {
+      reply: lines.join('\n'),
+      matchedItems: lots[0]!.items.slice(0, 6),
+      requestInput: 'receipt_optional',
+      alerts,
+    };
+  }
+
+  if (cmdLower === '/timanh' || cmdLower.startsWith('/timanh ')) {
+    return {
+      reply: 'Hãy chụp hoặc chọn 1 bức ảnh món đồ cần tìm, mình sẽ đối chiếu Vector + Vision trong kho ngay.',
+      matchedItems: [],
+      requestInput: 'visual_search',
+      alerts,
+    };
+  }
+
+  if (cmdLower === '/nhapkho' || cmdLower.startsWith('/nhapkho ')) {
+    return {
+      reply: 'Mở camera để chụp nhập 1 món hoặc Nhóm nhiều món vào lô hiện tại:',
+      matchedItems: [],
+      requestInput: 'capture_new',
+      alerts,
+    };
+  }
+
+  if (cmdLower === '/caidat' || cmdLower.startsWith('/caidat ')) {
+    return {
+      reply: 'Mình mở bảng Cài đặt (Watermark, Chiến lược giá/viết bài, Mật khẩu bảo mật kho & Gian hàng) cho bạn ngay đây:',
+      matchedItems: [],
+      requestInput: 'open_settings',
+      alerts,
+    };
+  }
+
+  if (cmdLower === '/thongke' || cmdLower.startsWith('/thongke ')) {
+    const reply = [
+      `📊 **Tổng quan Kho hiện tại**`,
+      `• Tổng tồn: ${stats.totalItems} món (Kho riêng: ${stats.inVaultCount} · Đang bán: ${stats.listedCount} · Đồ quý: ${stats.preciousCount} 🔒)`,
+      `• Tổng giá vốn: ${security.maskCostOnGraph ? '•••••• (Đang ẩn)' : `${stats.totalCostVnd.toLocaleString('vi-VN')}đ`}`,
+      `• Giá trị niêm yết: ${stats.totalListedValueVnd.toLocaleString('vi-VN')}đ`,
+      `• Biến động tháng này: Nhập +${stats.inboundThisMonth} · Xuất -${stats.outboundThisMonth}`,
+    ].join('\n');
+    return { reply, matchedItems: [], alerts };
+  }
 
   // Compact context for Gemini so it can answer ANY query and plan ANY command accurately
   const compactItems = items.slice(0, 100).map((i) => ({
