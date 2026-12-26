@@ -137,13 +137,18 @@ export function InventoryChatWorkspace() {
 
   function stopVoiceRecognition() {
     if (recognitionRef.current) {
+      const rec = recognitionRef.current;
+      recognitionRef.current = null;
+      rec.onresult = null;
+      rec.onerror = null;
+      rec.onend = null;
       try {
-        recognitionRef.current.stop();
+        rec.stop();
       } catch {
         // ignore stop errors
       }
-      recognitionRef.current = null;
     }
+    voiceBaseRef.current = '';
     setListening(false);
   }
 
@@ -201,6 +206,7 @@ export function InventoryChatWorkspace() {
     if (!trimmed || sending) return;
 
     setShowSlashMenu(false);
+    voiceBaseRef.current = '';
     const userMsg: ChatMessageItem = {
       id: `u_${Date.now()}`,
       role: 'user',
