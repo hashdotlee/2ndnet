@@ -4,12 +4,15 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowLeft,
+  AlertCircle,
   Calendar,
   Compass,
   ExternalLink,
+  Hash,
   Loader2,
   Lock,
   MapPin,
+  MessageSquareText,
   Package,
   Receipt,
   Search,
@@ -18,7 +21,10 @@ import {
 } from 'lucide-react';
 import { BottomDrawer, BottomNav } from '@/components/ui';
 import { VisualScaleCard } from '@/components/ui/VisualScaleCard';
-import { getProductDimensions } from '@/lib/dimensions';
+import { DIMENSION_ATTRIBUTE_KEYS, getProductDimensions } from '@/lib/dimensions';
+import { GROUP_ITEMS_KEY, GROUP_POST_KEY } from '@/lib/group-items';
+import { CAPTURE_PROVINCE_KEY } from '@/lib/location';
+import type { AttributeDefinition } from '@/schemas/category.schema';
 import {
   computeInventoryStats,
   computeWarehouseHealth,
@@ -52,22 +58,33 @@ export function InventoryKnowledgeGraph() {
   const [activeGroupKey, setActiveGroupKey] = useState<string | null>(null);
   const [selectedItem, setSelectedItem] = useState<InventoryItemRecord | null>(null);
   const [detailImages, setDetailImages] = useState<Array<{ id: string; url: string }>>([]);
+  const [detailDefinitions, setDetailDefinitions] = useState<AttributeDefinition[]>([]);
   const [loadingDetailImages, setLoadingDetailImages] = useState(false);
 
   useEffect(() => {
     if (!selectedItem) {
       setDetailImages([]);
+      setDetailDefinitions([]);
       return;
     }
     let cancelled = false;
     setLoadingDetailImages(true);
     void fetch(`/api/products/${selectedItem.id}`)
       .then((r) => r.json())
-      .then((json: { ok?: boolean; product?: { images?: Array<{ id: string; url: string }> } }) => {
-        if (!cancelled && json.ok && Array.isArray(json.product?.images)) {
-          setDetailImages(json.product.images);
+      .then(
+        (json: {
+          ok?: boolean;
+          product?: { images?: Array<{ id: string; url: string }> };
+          schema?: { attribute_definitions?: AttributeDefinition[] } | null;
+        }) => {
+          if (!cancelled && json.ok) {
+            if (Array.isArray(json.product?.images)) {
+              setDetailImages(json.product.images);
+            }
+            setDetailDefinitions(json.schema?.attribute_definitions ?? []);
+          }
         }
-      })
+      )
       .catch(() => undefined)
       .finally(() => {
         if (!cancelled) setLoadingDetailImages(false);
@@ -571,6 +588,22 @@ export function InventoryKnowledgeGraph() {
                 </p>
               </div>
               <div className="rounded-[12px] bg-[var(--bg-elevated)] p-2.5">
+                <p className="flex items-center gap-1 text-[var(--text-muted)]">
+                  <Hash className="h-3.5 w-3.5" /> Số lượng tồn
+                </p>
+                <p className="mt-0.5 text-[14px] font-bold text-white">
+                  {selectedItem.quantity} món
+                </p>
+              </div>
+              <div className="rounded-[12px] bg-[var(--bg-elevated)] p-2.5">
+                <p className="text-[var(--text-muted)]">Độ mới</p>
+                <p className="mt-0.5 text-[14px] font-bold text-white">
+                  {selectedItem.condition_percent !== null
+                    ? `${selectedItem.condition_percent}%`
+                    : 'Chưa rõ'}
+                </p>
+              </div>
+              <div className="rounded-[12px] bg-[var(--bg-elevated)] p-2.5">
                 <p className="text-[var(--text-muted)]">Giá bán niêm yết</p>
                 <p className="mt-0.5 text-[14px] font-bold text-[var(--accent-primary)]">
                   {formatVnd(selectedItem.listed_price)}
@@ -594,6 +627,92 @@ export function InventoryKnowledgeGraph() {
                 productLabel={selectedItem.title}
               />
             )}
+
+            {/* Category attributes checklist (highlight missing fields) */}
+            {(() => {
+              const hiddenKeys = new Set<string>([
+                ...DIMENSION_ATTRIBUTE_KEYS,
+                CAPTURE_PROVINCE_KEY,
+                GROUP_POST_KEY,
+                GROUP_ITEMS_KEY,
+                'inventory_status',
+                'short_code',
+                'zone_code',
+                'is_precious',
+                'item_family',
+              ]);
+
+              const rows: Array<{ key: string; label: string; value: string | null }> = [];
+              const seen = new Set<string>();
+
+              [...detailDefinitions]
+                .sort((a, b) => a.priority - b.priority)
+                .forEach((def) => {
+                  seen.add(def.key);
+                  const raw = selectedItem.attributes?.[def.key];
+                  const val = Array.isArray(raw)
+                    ? raw.join(', ').trim()
+                    : String(raw ?? '').trim();
+                  rows.push({ key: def.key, label: def.label, value: val || null });
+                });
+
+              Object.entries(selectedItem.attributes ?? {}).forEach(([key, raw]) => {
+                if (seen.has(key) || hiddenKeys.has(key)) return;
+                const val = Array.isArray(raw)
+                  ? raw.join(', ').trim()
+                  : String(raw ?? '').trim();
+                if (val) rows.push({ key, label: key, value: val });
+              });
+
+              if (rows.length === 0) return null;
+              const missingLabels = rows.filter((r) => !r.value).map((r) => r.label);
+
+              return (
+                <div className="space-y-2 rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[12.5px] font-semibold text-white">
+                      Thuộc tính loại hàng
+                    </span>
+                    {missingLabels.length > 0 && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10.5px] font-semibold text-amber-300">
+                        <AlertCircle className="h-3 w-3" />
+                        Thiếu {missingLabels.length} mục
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5 text-[12px]">
+                    {rows.map((row) => (
+                      <div
+                        key={row.key}
+                        className="flex items-center justify-between gap-2 border-b border-white/5 pb-1 last:border-b-0 last:pb-0"
+                      >
+                        <span className="text-[var(--text-secondary)]">{row.label}</span>
+                        {row.value ? (
+                          <span className="text-right font-medium text-white">{row.value}</span>
+                        ) : (
+                          <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10.5px] font-semibold text-amber-300">
+                            Cần bổ sung
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+
+                  {missingLabels.length > 0 && (
+                    <Link
+                      href={`/chat?prefill=${encodeURIComponent(
+                        `Bổ sung thông tin cho #${selectedItem.short_code} (${missingLabels.join(', ')}): `
+                      )}`}
+                      className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-[10px] bg-[var(--accent-primary)]/15 px-3 text-[12px] font-semibold text-[var(--accent-primary)] active:scale-[0.98]"
+                    >
+                      <MessageSquareText className="h-3.5 w-3.5" />
+                      Bổ sung qua Trợ lý
+                    </Link>
+                  )}
+                </div>
+              );
+            })()}
 
             {selectedItem.condition_notes && (
               <p className="rounded-[12px] bg-[var(--bg-elevated)] p-2.5 text-[12px] text-[var(--text-secondary)]">

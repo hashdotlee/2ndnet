@@ -69,10 +69,11 @@ interface SpeechRecognitionInstance {
 export function InventoryChatWorkspace() {
   const searchParams = useSearchParams();
   const addedCode = searchParams.get('added');
+  const prefillText = searchParams.get('prefill');
 
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
   const [alerts, setAlerts] = useState<ProactiveAlert[]>([]);
-  const [input, setInput] = useState('');
+  const [input, setInput] = useState(prefillText ?? '');
   const [sending, setSending] = useState(false);
   const [showSlashMenu, setShowSlashMenu] = useState(false);
   const [listening, setListening] = useState(false);
