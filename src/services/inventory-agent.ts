@@ -107,6 +107,10 @@ export async function loadSellerInventorySnapshot(
         condition_percent: typeof row.condition_percent === 'number' ? row.condition_percent : null,
         condition_notes: (row.condition_notes as string | null) ?? null,
         listed_price: typeof row.listed_price === 'number' ? row.listed_price : null,
+        suggested_price_min:
+          typeof row.suggested_price_min === 'number' ? row.suggested_price_min : null,
+        suggested_price_max:
+          typeof row.suggested_price_max === 'number' ? row.suggested_price_max : null,
         sold_price: typeof row.sold_price === 'number' ? row.sold_price : null,
         cost_price: fin?.cost_price ?? null,
         cost_notes: fin?.cost_notes ?? null,
@@ -227,9 +231,16 @@ export function evaluateCommandGuardrails(
     };
   }
 
-  // Level 1: Safe auto-execution (creating zones, filling missing cost/zone)
-  if (command.type === 'upsert_zones') {
-    return { level: 'auto', affectedCount, reason: 'Khai báo/cập nhật sơ đồ khu vực kho.' };
+  // Level 1: Safe auto-execution (creating zones, quick-creating private items, filling missing cost/zone)
+  if (command.type === 'upsert_zones' || command.type === 'create_quick_product') {
+    return {
+      level: 'auto',
+      affectedCount: Math.max(1, affectedCount),
+      reason:
+        command.type === 'create_quick_product'
+          ? 'Tạo nhanh sản phẩm mới vào kho riêng (Private).'
+          : 'Khai báo/cập nhật sơ đồ khu vực kho.',
+    };
   }
 
   if (
@@ -270,7 +281,98 @@ export async function executeInventoryCommand(
   let affectedCount = 0;
   let message = 'Đã thực thi lệnh kho.';
 
-  if (command.type === 'upsert_zones') {
+  if (command.type === 'create_quick_product') {
+    const title = String(command.params?.title ?? '').trim().slice(0, 160);
+    if (title) {
+      const zoneCode = command.params?.zone_code
+        ? String(command.params.zone_code)
+            .toUpperCase()
+            .replace(/[^A-Z0-9_-]/g, '')
+            .slice(0, 12)
+        : null;
+      const quantity = Math.max(1, Math.round(Number(command.params?.quantity) || 1));
+      const costPrice =
+        typeof command.params?.cost_price === 'number' && command.params.cost_price >= 0
+          ? Math.round(command.params.cost_price)
+          : null;
+      const listedPrice =
+        typeof command.params?.listed_price === 'number' && command.params.listed_price > 0
+          ? Math.round(command.params.listed_price)
+          : null;
+      const refPrice =
+        typeof command.params?.reference_price === 'number' && command.params.reference_price > 0
+          ? Math.round(command.params.reference_price)
+          : null;
+      const isPrecious = Boolean(command.params?.is_precious);
+      const itemFamily =
+        typeof command.params?.item_family === 'string' && command.params.item_family.trim()
+          ? command.params.item_family.trim().slice(0, 80)
+          : null;
+      const conditionNotes =
+        typeof command.params?.condition_notes === 'string'
+          ? command.params.condition_notes.trim().slice(0, 500)
+          : null;
+
+      const productId = crypto.randomUUID();
+      const shortCode = `${zoneCode || 'KHO'}-${String(items.length + 1).padStart(3, '0')}`;
+      const baseRow = {
+        id: productId,
+        seller_id: sellerId,
+        queue_status: 'ready',
+        sale_status: 'available',
+        title,
+        quantity,
+        listed_price: listedPrice,
+        suggested_price_min: refPrice,
+        suggested_price_max: refPrice,
+        condition_notes: conditionNotes,
+        images: [],
+        attributes: {
+          inventory_status: 'in_vault',
+          short_code: shortCode,
+          ...(zoneCode ? { zone_code: zoneCode } : {}),
+          ...(isPrecious ? { is_precious: 'true' } : {}),
+          ...(itemFamily ? { item_family: itemFamily } : {}),
+        },
+      };
+
+      let { error: insErr } = await supabase.from('products').insert({
+        ...baseRow,
+        short_code: shortCode,
+        zone_code: zoneCode,
+        inventory_status: 'in_vault',
+        is_precious: isPrecious,
+        inbound_at: new Date().toISOString(),
+        item_family: itemFamily,
+      });
+
+      if (insErr && insErr.message.toLowerCase().includes('column')) {
+        const retry = await supabase.from('products').insert(baseRow);
+        insErr = retry.error;
+      }
+
+      if (!insErr) {
+        if (costPrice !== null) {
+          await supabase
+            .from('product_private_financials')
+            .upsert(
+              {
+                product_id: productId,
+                seller_id: sellerId,
+                cost_price: costPrice,
+                updated_at: new Date().toISOString(),
+              },
+              { onConflict: 'product_id' }
+            )
+            .then(() => undefined, () => undefined);
+        }
+        affectedCount = 1;
+        message = `Đã tạo nhanh #${shortCode} (${title}, SL: ${quantity}${
+          zoneCode ? `, Khu ${zoneCode}` : ''
+        }) vào Kho Private!`;
+      }
+    }
+  } else if (command.type === 'upsert_zones') {
     const rawZones = Array.isArray(command.params?.zones)
       ? (command.params.zones as Array<{ code?: string; name?: string; description?: string }>)
       : [];
@@ -411,6 +513,49 @@ export async function executeInventoryCommand(
     }
     affectedCount = targets.length;
     message = `Đã cập nhật giá bán cho ${affectedCount} món.`;
+  } else if (command.type === 'set_price_by_margin') {
+    const marginPercent = Number(command.params?.margin_percent ?? 0);
+    const overrideCost =
+      typeof command.params?.cost_price === 'number' && command.params.cost_price > 0
+        ? Math.round(command.params.cost_price)
+        : null;
+    const autoPublish = Boolean(command.params?.auto_publish);
+
+    let updated = 0;
+    for (const t of targets) {
+      const effectiveCost = overrideCost ?? t.cost_price;
+      if (!effectiveCost || effectiveCost <= 0) continue;
+
+      if (overrideCost !== null) {
+        await supabase.from('product_private_financials').upsert(
+          {
+            product_id: t.id,
+            seller_id: sellerId,
+            cost_price: effectiveCost,
+            cost_notes: `Cập nhật kèm biên lãi +${marginPercent}%`,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'product_id' }
+        );
+      }
+
+      const nextPrice = roundVndPrice(effectiveCost * (1 + marginPercent / 100));
+      await supabase
+        .from('products')
+        .update({
+          listed_price: nextPrice,
+          ...(autoPublish && !t.is_precious
+            ? { inventory_status: 'listed', sale_status: 'available' }
+            : {}),
+        })
+        .eq('id', t.id)
+        .eq('seller_id', sellerId);
+      updated += 1;
+    }
+    affectedCount = updated;
+    message = `Đã tự động cân đối giá bán (+${marginPercent}% lợi nhuận từ giá vốn) cho ${updated} món${
+      autoPublish ? ' và chuyển sang Public trên gian hàng' : ''
+    }.`;
   } else if (command.type === 'set_inventory_status') {
     const nextInv = (command.params?.inventory_status as InventoryStatus) || 'listed';
     const nextSale =
@@ -630,6 +775,46 @@ export async function processInventoryChatMessage(
     };
   }
 
+  if (cmdLower === '/dinhgia' || cmdLower.startsWith('/dinhgia ')) {
+    const unpricedPrivate = items.filter(
+      (i) => i.inventory_status === 'in_vault' && (!i.listed_price || i.listed_price <= 0)
+    );
+    if (unpricedPrivate.length === 0) {
+      return {
+        reply:
+          '✨ Toàn bộ sản phẩm Private trong kho đều đã có giá bán! Gõ /public để xem các món sẵn sàng đưa lên gian hàng.',
+        matchedItems: [],
+        alerts,
+      };
+    }
+    const lines = [
+      `🏷️ Có **${unpricedPrivate.length} món Private** chưa đặt giá bán (đang có giá tham khảo AI):`,
+      'Bạn có thể nói trực tiếp:',
+      '• Đặt giá lẻ/nhóm: *"Đặt giá 250k cho mấy món gốm"*',
+      '• Cân đối từ giá vốn + lãi: *"Mấy món này giá vốn 150k, lãi 40% rồi public luôn"*',
+    ];
+    return { reply: lines.join('\n'), matchedItems: unpricedPrivate.slice(0, 8), alerts };
+  }
+
+  if (cmdLower === '/public' || cmdLower.startsWith('/public ')) {
+    const readyToPublish = items.filter(
+      (i) => i.inventory_status === 'in_vault' && !i.is_precious && (i.listed_price ?? 0) > 0
+    );
+    if (readyToPublish.length === 0) {
+      return {
+        reply:
+          'Chưa có món Private nào đã định giá sẵn sàng lên kệ. Gõ /dinhgia để đặt giá bán cho các món trong kho trước nhé.',
+        matchedItems: [],
+        alerts,
+      };
+    }
+    return {
+      reply: `🛍️ Có **${readyToPublish.length} món Private** đã có giá bán sẵn sàng Public lên gian hàng. Bạn muốn chuyển tất cả hay chỉ định khu vực/mã nào?`,
+      matchedItems: readyToPublish.slice(0, 8),
+      alerts,
+    };
+  }
+
   if (cmdLower === '/thongke' || cmdLower.startsWith('/thongke ')) {
     const reply = [
       `📊 **Tổng quan Kho hiện tại**`,
@@ -652,6 +837,8 @@ export async function processInventoryChatMessage(
     status: i.inventory_status,
     precious: i.is_precious,
     price: i.listed_price,
+    ref_min: i.suggested_price_min ?? null,
+    ref_max: i.suggested_price_max ?? null,
     cost: i.cost_price,
     qty: i.quantity,
     in_date: i.inbound_at.slice(0, 10),
@@ -670,7 +857,7 @@ export async function processInventoryChatMessage(
     '  "reply": "Câu trả lời ngắn gọn, tự nhiên, rõ ràng bằng tiếng Việt cho chủ kho",',
     '  "matched_item_ids": ["uuid1", "uuid2"],',
     '  "command": null | {',
-    '    "type": "upsert_zones | assign_zone | set_cost_prices | allocate_receipt_cost | update_prices | set_inventory_status | bulk_sell_except_precious | toggle_precious | update_item_fields | delete_products | reveal_cost_report",',
+    '    "type": "create_quick_product | upsert_zones | assign_zone | set_cost_prices | allocate_receipt_cost | update_prices | set_price_by_margin | set_inventory_status | bulk_sell_except_precious | toggle_precious | update_item_fields | delete_products | reveal_cost_report",',
     '    "summary": "Mô tả ngắn lệnh sẽ làm gì",',
     '    "productIds": ["uuid..."],',
     '    "params": {}',
@@ -678,11 +865,13 @@ export async function processInventoryChatMessage(
     '}',
     '',
     'Hướng dẫn params theo từng command.type:',
+    '- create_quick_product: params = { title: "Tên món", zone_code?: "A", quantity?: 1, cost_price?: 150000, reference_price?: 300000, listed_price?: 350000, item_family?: "Bình gốm", condition_notes?: "...", is_precious?: false } (tạo nhanh sản phẩm mới từ lời nói/chat vào kho Private)',
     '- upsert_zones: params = { zones: [{ code: "A", name: "Khu A - Tranh", description: "..." }] }',
     '- assign_zone: productIds = [...], params = { zone_code: "B" }',
     '- set_cost_prices: productIds = [...], params = { cost_price: 250000, notes: "..." }',
     '- allocate_receipt_cost: productIds = [...], params = { total_amount_vnd: 3000000, shipping_fee_vnd: 0, allocation_method: "by_market_value" | "equal", supplier_name: "..." }',
     '- update_prices: productIds = [...], params = { fixed_price?: 500000, percent_delta?: -20, scenario?: "clearance"|"quick_pass"|"standard"|"collectible" }',
+    '- set_price_by_margin: productIds = [...], params = { margin_percent: 35, cost_price?: 200000, auto_publish?: true } (tự động tính giá bán = giá vốn * (1 + margin_percent/100), tùy chọn chuyển luôn sang Public)',
     '- set_inventory_status: productIds = [...], params = { inventory_status: "in_vault"|"listed"|"reserved"|"sold", sold_price?: 500000 }',
     '- bulk_sell_except_precious: params = { zone_code?: "A", scenario?: "quick_pass"|"clearance" }',
     '- toggle_precious: productIds = [...], params = { is_precious: true | false }',

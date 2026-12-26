@@ -21,6 +21,8 @@ export interface InventoryItemRecord {
   condition_percent: number | null;
   condition_notes: string | null;
   listed_price: number | null;
+  suggested_price_min?: number | null;
+  suggested_price_max?: number | null;
   sold_price: number | null;
   cost_price: number | null;
   cost_notes: string | null;
@@ -55,11 +57,13 @@ export interface ProactiveAlert {
 }
 
 export type InventoryCommandType =
+  | 'create_quick_product'
   | 'upsert_zones'
   | 'assign_zone'
   | 'set_cost_prices'
   | 'allocate_receipt_cost'
   | 'update_prices'
+  | 'set_price_by_margin'
   | 'set_inventory_status'
   | 'bulk_sell_except_precious'
   | 'toggle_precious'

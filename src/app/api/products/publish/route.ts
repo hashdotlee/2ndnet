@@ -19,7 +19,7 @@ const publishPayloadSchema = z.object({
   listed_price: z.number().int().nonnegative().nullable().optional(),
   cost_price: z.number().int().nonnegative().nullable().optional(),
   zone_code: z.string().max(12).nullable().optional(),
-  inventory_status: z.enum(['in_vault', 'listed']).default('listed'),
+  inventory_status: z.enum(['in_vault', 'listed']).default('in_vault'),
   is_precious: z.boolean().default(false),
   item_family: z.string().max(80).nullable().optional(),
   quantity: z.number().int().min(1).default(1),

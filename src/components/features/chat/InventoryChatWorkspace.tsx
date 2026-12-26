@@ -40,20 +40,28 @@ interface ChatMessageItem {
 
 const SLASH_COMMANDS = [
   { cmd: '/suckhoe', desc: 'Kiểm tra sức khỏe kho & thông tin còn thiếu' },
-  { cmd: '/nhapkho', desc: 'Chụp thêm món mới vào lô hiện tại' },
+  { cmd: '/dinhgia', desc: 'Đặt giá bán hoặc cân đối từ giá vốn + % lãi' },
+  { cmd: '/public', desc: 'Chuyển các món đã có giá sang Public lên gian hàng' },
+  { cmd: '/nhapkho', desc: 'Chụp thêm món mới vào lô hiện tại (Private)' },
   { cmd: '/timanh', desc: 'Tìm sản phẩm trong kho bằng hình ảnh' },
   { cmd: '/lo', desc: 'Xem các lô nhập gần nhau & biên lai (tùy chọn)' },
   { cmd: '/thongke', desc: 'Tổng quan tồn kho, giá vốn & biến động tháng' },
   { cmd: '/caidat', desc: 'Mở cài đặt Watermark, Chiến lược & Bảo mật' },
 ] as const;
 
+interface SpeechRecognitionResultItem {
+  isFinal: boolean;
+  0?: { transcript: string };
+}
+
 interface SpeechRecognitionInstance {
   lang: string;
   interimResults: boolean;
+  continuous: boolean;
   maxAlternatives: number;
   start: () => void;
   stop: () => void;
-  onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onresult: ((e: { results: ArrayLike<SpeechRecognitionResultItem> }) => void) | null;
   onerror: (() => void) | null;
   onend: (() => void) | null;
 }
@@ -74,6 +82,7 @@ export function InventoryChatWorkspace() {
   const receiptInputRef = useRef<HTMLInputElement | null>(null);
   const searchImgInputRef = useRef<HTMLInputElement | null>(null);
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
+  const voiceBaseRef = useRef('');
   const endRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -125,10 +134,21 @@ export function InventoryChatWorkspace() {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, sending]);
 
+  function stopVoiceRecognition() {
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        // ignore stop errors
+      }
+      recognitionRef.current = null;
+    }
+    setListening(false);
+  }
+
   function toggleVoiceInput() {
-    if (listening && recognitionRef.current) {
-      recognitionRef.current.stop();
-      setListening(false);
+    if (listening) {
+      stopVoiceRecognition();
       return;
     }
 
@@ -149,15 +169,20 @@ export function InventoryChatWorkspace() {
       return;
     }
 
+    voiceBaseRef.current = input.trim();
     const rec = new SpeechRec();
     rec.lang = 'vi-VN';
-    rec.interimResults = false;
+    rec.interimResults = true;
+    rec.continuous = true;
     rec.maxAlternatives = 1;
     rec.onresult = (event) => {
-      const transcript = event.results[0]?.[0]?.transcript?.trim();
-      if (transcript) {
-        setInput((prev) => (prev ? `${prev} ${transcript}` : transcript));
+      let spoken = '';
+      for (let i = 0; i < event.results.length; i += 1) {
+        const chunk = event.results[i]?.[0]?.transcript ?? '';
+        if (chunk) spoken += chunk;
       }
+      const combined = [voiceBaseRef.current, spoken.trim()].filter(Boolean).join(' ');
+      setInput(combined);
     };
     rec.onerror = () => setListening(false);
     rec.onend = () => setListening(false);
@@ -168,6 +193,9 @@ export function InventoryChatWorkspace() {
   }
 
   async function sendTextMessage(text: string) {
+    if (listening) {
+      stopVoiceRecognition();
+    }
     const trimmed = text.trim();
     if (!trimmed || sending) return;
 
@@ -648,7 +676,20 @@ export function InventoryChatWorkspace() {
             className="min-h-[42px] min-w-0 flex-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3.5 text-[14px] text-white placeholder:text-[var(--text-muted)]"
           />
 
-          {input.trim().length > 0 ? (
+          <button
+            type="button"
+            onClick={toggleVoiceInput}
+            aria-label={listening ? 'Dừng ghi âm' : 'Nhập bằng giọng nói'}
+            className={`flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-full transition-colors active:scale-95 ${
+              listening
+                ? 'animate-pulse bg-red-500 text-white'
+                : 'bg-[var(--accent-primary)]/15 text-[var(--accent-primary)]'
+            }`}
+          >
+            {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+          </button>
+
+          {input.trim().length > 0 && (
             <button
               type="submit"
               disabled={sending}
@@ -656,19 +697,6 @@ export function InventoryChatWorkspace() {
               className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-full bg-[var(--accent-primary)] text-white active:scale-95 disabled:opacity-40"
             >
               <Send className="h-4 w-4" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={toggleVoiceInput}
-              aria-label={listening ? 'Dừng ghi âm' : 'Nhập bằng giọng nói'}
-              className={`flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-full transition-colors active:scale-95 ${
-                listening
-                  ? 'animate-pulse bg-red-500 text-white'
-                  : 'bg-[var(--accent-primary)]/15 text-[var(--accent-primary)]'
-              }`}
-            >
-              {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
             </button>
           )}
         </form>

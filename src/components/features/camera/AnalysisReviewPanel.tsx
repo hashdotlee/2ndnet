@@ -267,6 +267,11 @@ export function AnalysisReviewPanel({
               <div className="flex items-center gap-2 pt-0.5">
                 <input
                   type="number"
+                  placeholder={
+                    draft.suggested_price_min
+                      ? `Tham khảo: ${draft.suggested_price_min.toLocaleString('vi-VN')}đ`
+                      : 'Để trống định giá sau'
+                  }
                   value={draft.listed_price ?? ''}
                   onChange={(e) =>
                     onDraftChange({
@@ -274,7 +279,7 @@ export function AnalysisReviewPanel({
                       listed_price: e.target.value ? Number(e.target.value) : null,
                     })
                   }
-                  className="min-h-[44px] min-w-0 flex-1 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 text-[var(--text-base)] text-[var(--text-primary)]"
+                  className="min-h-[44px] min-w-0 flex-1 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 text-[var(--text-base)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
                 />
                 <PriceTrendMiniChart
                   title={draft.title}
@@ -439,24 +444,28 @@ export function AnalysisReviewPanel({
             </div>
           </div>
 
-          <div className="grid grid-cols-[auto_1fr_1fr] gap-2 pt-1">
+          <div className="grid grid-cols-[auto_1fr_auto] gap-2 pt-1">
             <ActionButton variant="surface" onClick={onDiscard} disabled={publishing} aria-label="Hủy bỏ">
               <Trash2 className="h-4 w-4 text-[var(--status-sold)]" />
             </ActionButton>
             <ActionButton
-              variant="surface"
               fullWidth
               onClick={() => onPublish('in_vault')}
               disabled={publishing || draft.title.trim().length === 0}
             >
-              {publishing ? 'Đang lưu...' : 'Cất vào Kho'}
+              {publishing ? 'Đang nhập...' : 'Nhập kho (Private)'}
             </ActionButton>
             <ActionButton
-              fullWidth
+              variant="surface"
               onClick={() => onPublish('listed')}
-              disabled={publishing || draft.title.trim().length === 0 || Boolean(draft.is_precious)}
+              disabled={
+                publishing ||
+                draft.title.trim().length === 0 ||
+                Boolean(draft.is_precious) ||
+                !draft.listed_price
+              }
             >
-              {publishing ? 'Đang đăng...' : 'Đăng bán ngay'}
+              Public ngay
             </ActionButton>
           </div>
         </>

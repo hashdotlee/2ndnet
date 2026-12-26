@@ -9,7 +9,6 @@ import { PLANS, type PlanId } from '@/config/plans.config';
 import { ActionButton, InfoTrigger } from '@/components/ui';
 import { useWebSearchSetting } from '@/hooks/useWebSearchSetting';
 import { usePostingStrategySetting } from '@/hooks/usePostingStrategySetting';
-import { resolvePriceForScenario, type PricingScenario } from '@/lib/posting-strategy';
 import { CAPTURE_PROVINCE_KEY, detectCurrentProvince, getSavedProvince } from '@/lib/location';
 import { createThumbnailWebP } from '@/lib/image-compressor';
 import { GROUP_ITEMS_KEY, GROUP_POST_KEY, parseGroupItems } from '@/lib/group-items';
@@ -29,12 +28,10 @@ interface CameraWorkspaceProps {
 
 function toDraft(
   analysis: ProductAnalysisResult,
-  prev?: LocalDraft | null,
-  scenario: PricingScenario = 'standard'
+  prev?: LocalDraft | null
 ): LocalDraft {
   const minP = analysis.suggested_price_min || prev?.suggested_price_min || null;
   const maxP = analysis.suggested_price_max || prev?.suggested_price_max || null;
-  const scenarioPrice = resolvePriceForScenario(minP, maxP, scenario);
 
   return {
     category_slug: analysis.category_slug || prev?.category_slug || null,
@@ -42,7 +39,7 @@ function toDraft(
     brand: analysis.brand || prev?.brand || '',
     condition_percent: analysis.condition_percent ?? prev?.condition_percent ?? 90,
     condition_notes: analysis.condition_notes || prev?.condition_notes || '',
-    listed_price: scenarioPrice ?? prev?.listed_price ?? null,
+    listed_price: prev?.listed_price ?? null,
     quantity: prev?.quantity ?? 1,
     suggested_price_min: minP,
     suggested_price_max: maxP,
@@ -144,7 +141,7 @@ export function CameraWorkspace({
         throw new Error(json?.message ?? `Lỗi phân tích (HTTP ${res.status}).`);
       }
 
-      const nextDraft = toDraft(json.analysis, null, strategyConfig.pricingScenario);
+      const nextDraft = toDraft(json.analysis, null);
       if (captureMode === 'group') {
         const items = parseGroupItems(nextDraft.attributes);
         if (items.length > 0) {
@@ -198,7 +195,7 @@ export function CameraWorkspace({
       return;
     }
 
-    setDraft((prev) => toDraft(json.analysis!, prev, strategyConfig.pricingScenario));
+    setDraft((prev) => toDraft(json.analysis!, prev));
     if (json.definitions && json.definitions.length > 0) {
       setDefinitions(json.definitions);
     }
@@ -206,7 +203,7 @@ export function CameraWorkspace({
     setTopPercent(62);
   }
 
-  async function handlePublish(targetStatus: 'in_vault' | 'listed' = 'listed') {
+  async function handlePublish(targetStatus: 'in_vault' | 'listed' = 'in_vault') {
     if (!draft || pendingFiles.length === 0 || publishing) return;
     setPublishing(true);
     setErrorMessage(null);
