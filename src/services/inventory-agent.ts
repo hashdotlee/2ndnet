@@ -65,10 +65,11 @@ export async function loadSellerInventorySnapshot(
       const id = String(row.id);
       const attrs = (row.attributes as Record<string, string | number | string[]> | null) ?? {};
       const imgs = Array.isArray(row.images)
-        ? (row.images as Array<{ id?: string; url?: string }>)
-            .filter((i) => Boolean(i?.url))
-            .map((i, j) => ({ id: i.id ?? `img_${j + 1}`, url: i.url! }))
+        ? (row.images as Array<{ id?: string; url?: string; thumb_url?: string }>).filter((i) =>
+            Boolean(i?.url)
+          )
         : [];
+      const firstThumb = imgs[0]?.thumb_url ?? imgs[0]?.url ?? null;
       const fin = finMap.get(id);
       const zoneCode =
         (row.zone_code as string | null) ??
@@ -116,8 +117,8 @@ export async function loadSellerInventorySnapshot(
           new Date().toISOString(),
         outbound_at:
           (row.outbound_at as string | null) ?? (row.sold_at as string | null) ?? null,
-        image_url: imgs[0]?.url ?? null,
-        images: imgs,
+        image_url: firstThumb,
+        images: [],
         attributes: attrs,
       };
     }

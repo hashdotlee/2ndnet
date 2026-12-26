@@ -48,6 +48,31 @@ export function InventoryKnowledgeGraph() {
   const [query, setQuery] = useState('');
   const [activeGroupKey, setActiveGroupKey] = useState<string | null>(null);
   const [selectedItem, setSelectedItem] = useState<InventoryItemRecord | null>(null);
+  const [detailImages, setDetailImages] = useState<Array<{ id: string; url: string }>>([]);
+  const [loadingDetailImages, setLoadingDetailImages] = useState(false);
+
+  useEffect(() => {
+    if (!selectedItem) {
+      setDetailImages([]);
+      return;
+    }
+    let cancelled = false;
+    setLoadingDetailImages(true);
+    void fetch(`/api/products/${selectedItem.id}`)
+      .then((r) => r.json())
+      .then((json: { ok?: boolean; product?: { images?: Array<{ id: string; url: string }> } }) => {
+        if (!cancelled && json.ok && Array.isArray(json.product?.images)) {
+          setDetailImages(json.product.images);
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) setLoadingDetailImages(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedItem]);
 
   useEffect(() => {
     let cancelled = false;
@@ -291,6 +316,8 @@ export function InventoryKnowledgeGraph() {
                           key={slot}
                           src={thumbs[slot]}
                           alt=""
+                          loading="lazy"
+                          decoding="async"
                           className="h-full w-full object-cover"
                         />
                       ) : (
@@ -356,6 +383,8 @@ export function InventoryKnowledgeGraph() {
                       <img
                         src={item.image_url}
                         alt={item.title}
+                        loading="lazy"
+                        decoding="async"
                         className="h-full w-full object-cover"
                       />
                     ) : (
@@ -401,19 +430,42 @@ export function InventoryKnowledgeGraph() {
       >
         {selectedItem && (
           <div className="max-h-[72dvh] space-y-3 overflow-y-auto pr-1">
-            {selectedItem.images.length > 0 && (
+            {loadingDetailImages ? (
+              <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                {selectedItem.image_url && (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={selectedItem.image_url}
+                    alt={selectedItem.title}
+                    className="h-36 w-36 shrink-0 rounded-[14px] object-cover opacity-70"
+                  />
+                )}
+                <div className="flex h-36 w-28 shrink-0 items-center justify-center rounded-[14px] bg-[var(--bg-elevated)] text-[11px] text-[var(--text-secondary)]">
+                  <Loader2 className="h-4 w-4 animate-spin text-[var(--accent-primary)]" />
+                </div>
+              </div>
+            ) : detailImages.length > 0 ? (
               <div className="flex gap-2 overflow-x-auto pb-1">
-                {selectedItem.images.map((img) => (
+                {detailImages.map((img) => (
                   /* eslint-disable-next-line @next/next/no-img-element */
                   <img
                     key={img.id}
                     src={img.url}
                     alt={selectedItem.title}
+                    loading="lazy"
+                    decoding="async"
                     className="h-36 w-36 shrink-0 rounded-[14px] object-cover"
                   />
                 ))}
               </div>
-            )}
+            ) : selectedItem.image_url ? (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src={selectedItem.image_url}
+                alt={selectedItem.title}
+                className="h-36 w-36 rounded-[14px] object-cover"
+              />
+            ) : null}
 
             <div className="grid grid-cols-2 gap-2 text-[12px]">
               <div className="rounded-[12px] bg-[var(--bg-elevated)] p-2.5">

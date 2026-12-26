@@ -77,6 +77,20 @@ export async function POST(request: Request) {
     }
 
     const productId = crypto.randomUUID();
+    const thumbEntry = formData.get('thumbnail');
+    let thumbPublicUrl: string | null = null;
+    if (thumbEntry instanceof File) {
+      const thumbPath = `${user.id}/${productId}/thumb.webp`;
+      const thumbBuf = Buffer.from(await thumbEntry.arrayBuffer());
+      const { error: thumbErr } = await supabase.storage
+        .from('product-images')
+        .upload(thumbPath, thumbBuf, { contentType: 'image/webp', upsert: true });
+      if (!thumbErr) {
+        const { data: pubThumb } = supabase.storage.from('product-images').getPublicUrl(thumbPath);
+        thumbPublicUrl = pubThumb.publicUrl;
+      }
+    }
+
     const uploaded = await Promise.all(
       files.map(async (file, idx) => {
         const path = `${user.id}/${productId}/${idx + 1}.webp`;
@@ -86,7 +100,12 @@ export async function POST(request: Request) {
           .upload(path, buffer, { contentType: file.type || 'image/webp', upsert: true });
         if (error) throw new Error(`Lỗi tải ảnh: ${error.message}`);
         const { data: pub } = supabase.storage.from('product-images').getPublicUrl(path);
-        return { id: `img_${idx + 1}`, path, url: pub.publicUrl };
+        return {
+          id: `img_${idx + 1}`,
+          path,
+          url: pub.publicUrl,
+          ...(idx === 0 && thumbPublicUrl ? { thumb_url: thumbPublicUrl } : {}),
+        };
       })
     );
 

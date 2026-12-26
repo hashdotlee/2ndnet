@@ -11,6 +11,7 @@ import { useWebSearchSetting } from '@/hooks/useWebSearchSetting';
 import { usePostingStrategySetting } from '@/hooks/usePostingStrategySetting';
 import { resolvePriceForScenario, type PricingScenario } from '@/lib/posting-strategy';
 import { CAPTURE_PROVINCE_KEY, detectCurrentProvince, getSavedProvince } from '@/lib/location';
+import { createThumbnailWebP } from '@/lib/image-compressor';
 import { GROUP_ITEMS_KEY, GROUP_POST_KEY, parseGroupItems } from '@/lib/group-items';
 import { SettingsMenuButton } from '@/components/features/settings/SettingsMenuButton';
 import type { AttributeDefinition } from '@/schemas/category.schema';
@@ -227,6 +228,14 @@ export function CameraWorkspace({
       const fd = new FormData();
       fd.append('payload', JSON.stringify(payloadDraft));
       pendingFiles.forEach((f) => fd.append('images', f));
+      if (pendingFiles[0]) {
+        try {
+          const thumb = await createThumbnailWebP(pendingFiles[0]);
+          fd.append('thumbnail', thumb);
+        } catch {
+          // Non-blocking: fallback to main image if thumbnail fails
+        }
+      }
 
       const res = await fetch('/api/products/publish', { method: 'POST', body: fd });
       const raw = await res.text();
