@@ -1,16 +1,19 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import {
   ArrowLeft,
   Calendar,
   Compass,
+  ExternalLink,
   Loader2,
   Lock,
   MapPin,
   Package,
   Receipt,
   Search,
+  Store,
   X,
 } from 'lucide-react';
 import { BottomDrawer, BottomNav } from '@/components/ui';
@@ -26,7 +29,7 @@ import {
 import { formatVnd } from '@/lib/links';
 import type { SecurityGuardrailConfig } from '@/services/inventory-security';
 
-type ExploreLens = 'zone' | 'lot' | 'category';
+type ExploreLens = 'zone' | 'lot' | 'category' | 'storefront';
 
 interface ExploreGroup {
   key: string;
@@ -176,12 +179,24 @@ export function InventoryKnowledgeGraph() {
     return Array.from(map.values()).sort((a, b) => b.items.length - a.items.length);
   }, [filteredItems, lens, zoneNameMap]);
 
+  const storefrontItems = useMemo(
+    () =>
+      filteredItems.filter(
+        (i) =>
+          i.inventory_status === 'listed' ||
+          i.inventory_status === 'reserved' ||
+          i.inventory_status === 'sold'
+      ),
+    [filteredItems]
+  );
+
   const activeGroup = useMemo(
     () => groups.find((g) => g.key === activeGroupKey) ?? null,
     [groups, activeGroupKey]
   );
 
-  const scopedItems = activeGroup ? activeGroup.items : filteredItems;
+  const scopedItems =
+    lens === 'storefront' ? storefrontItems : activeGroup ? activeGroup.items : filteredItems;
   const stats = useMemo(() => computeInventoryStats(scopedItems), [scopedItems]);
   const health = useMemo(() => computeWarehouseHealth(scopedItems), [scopedItems]);
   const maskCost = Boolean(security?.maskCostOnGraph);
@@ -250,12 +265,13 @@ export function InventoryKnowledgeGraph() {
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-1 rounded-full bg-[var(--bg-elevated)] p-1 text-[12px] font-semibold">
+        <div className="grid grid-cols-4 gap-1 rounded-full bg-[var(--bg-elevated)] p-1 text-[11.5px] font-semibold">
           {(
             [
               { id: 'zone', label: 'Khu vực' },
               { id: 'lot', label: 'Lô nhập' },
-              { id: 'category', label: 'Chủng loại' },
+              { id: 'category', label: 'Loại đồ' },
+              { id: 'storefront', label: 'Gian hàng' },
             ] as const
           ).map((tab) => (
             <button
@@ -291,6 +307,75 @@ export function InventoryKnowledgeGraph() {
             <p className="text-[12px] text-[var(--text-secondary)]">
               Mở Trợ lý để chụp nhập hàng mới hoặc thử từ khóa khác.
             </p>
+          </div>
+        ) : lens === 'storefront' ? (
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2 rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2">
+              <div className="flex items-center gap-2 text-[12.5px] font-semibold text-white">
+                <Store className="h-4 w-4 text-[var(--accent-primary)]" />
+                <span>Đang hiển thị Public ({storefrontItems.length} món)</span>
+              </div>
+              <Link
+                href="/"
+                className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-primary)]/15 px-2.5 py-1 text-[11.5px] font-semibold text-[var(--accent-primary)] active:scale-95"
+              >
+                Quản lý Kệ
+                <ExternalLink className="h-3 w-3" />
+              </Link>
+            </div>
+
+            {storefrontItems.length === 0 ? (
+              <div className="rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 text-center text-[12.5px] text-[var(--text-secondary)]">
+                Chưa có sản phẩm nào đang Public trên Gian hàng. Gõ{' '}
+                <span className="font-mono text-[var(--accent-primary)]">/public</span> trong Trợ lý để đưa hàng lên kệ.
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-2.5">
+                {storefrontItems.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setSelectedItem(item)}
+                    className="flex flex-col overflow-hidden rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-left active:scale-[0.98]"
+                  >
+                    <div className="relative h-32 w-full bg-[var(--bg-elevated)]">
+                      {item.image_url ? (
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        <img
+                          src={item.image_url}
+                          alt={item.title}
+                          loading="lazy"
+                          decoding="async"
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-full items-center justify-center text-[12px] font-bold text-[var(--text-muted)]">
+                          #{item.short_code}
+                        </div>
+                      )}
+                      <span className="absolute top-2 left-2 rounded-md bg-black/70 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white backdrop-blur-sm">
+                        #{item.short_code}
+                      </span>
+                      <span
+                        className={`absolute top-2 right-2 rounded-full px-2 py-0.5 text-[9.5px] font-bold ${
+                          item.inventory_status === 'sold'
+                            ? 'bg-zinc-700/90 text-white'
+                            : 'bg-emerald-500/90 text-white'
+                        }`}
+                      >
+                        {item.inventory_status === 'sold' ? 'Đã bán' : 'Public'}
+                      </span>
+                    </div>
+                    <div className="space-y-0.5 p-2.5">
+                      <p className="truncate text-[13px] font-semibold text-white">{item.title}</p>
+                      <p className="text-[12px] font-bold text-[var(--accent-primary)]">
+                        {formatVnd(item.listed_price)}
+                      </p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         ) : !activeGroup ? (
           /* Concrete Visual Group Collage Cards */
