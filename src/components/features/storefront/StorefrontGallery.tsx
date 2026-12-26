@@ -70,8 +70,23 @@ export function StorefrontGallery({
     <PullToRefresh>
     <div
       style={themeStyle}
-      className="mx-auto min-h-[100dvh] w-full max-w-[1080px] bg-[var(--bg-canvas)] text-[var(--text-primary)]"
+      className="relative mx-auto min-h-[100dvh] w-full max-w-[1080px] text-[var(--text-primary)]"
     >
+      {seller.banner_url && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-0 overflow-hidden select-none"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={seller.banner_url}
+            alt=""
+            className="h-full w-full scale-105 object-cover opacity-20 blur-[2px]"
+          />
+          <div className="absolute inset-0 bg-gradient-to-b from-[#0f0f12]/70 via-[#0f0f12]/80 to-[#0f0f12]/95" />
+        </div>
+      )}
+      <div className="relative z-10">
       <Link
         href="/login"
         className="flex h-8 w-full items-center overflow-hidden bg-[var(--accent-primary)] text-[12px] font-semibold text-white"
@@ -91,18 +106,7 @@ export function StorefrontGallery({
         </div>
       </Link>
 
-      {seller.banner_url && (
-        <div className="relative h-28 w-full overflow-hidden">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={seller.banner_url}
-            alt={`Ảnh bìa ${seller.display_name}`}
-            className="h-full w-full object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-[var(--bg-canvas)] via-[var(--bg-canvas)]/35 to-transparent" />
-        </div>
-      )}
-      <header className="sticky top-0 z-20 space-y-2 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/92 px-3 py-3 backdrop-blur-md">
+      <header className="sticky top-0 z-20 space-y-2 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/75 px-3 py-3 backdrop-blur-md">
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <h1 className="truncate text-[var(--text-lg)] font-bold tracking-tight">
@@ -221,6 +225,7 @@ export function StorefrontGallery({
           </div>
         )}
       </main>
+      </div>
 
       {reelsProductId && filtered.length > 0 && (
         <ShortsReelsFeed

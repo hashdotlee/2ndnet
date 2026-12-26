@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Compass, MessageSquareText, User } from 'lucide-react';
+import { Compass, MessageSquareText, Plus, User } from 'lucide-react';
 
 interface BottomNavProps {
   isAuthenticated: boolean;
@@ -16,9 +16,9 @@ export function BottomNav({ isAuthenticated }: BottomNavProps) {
   return (
     <nav
       aria-label="Điều hướng chính"
-      className="fixed right-0 bottom-0 left-0 z-30 border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)]/95 backdrop-blur-md"
+      className="fixed right-0 bottom-0 left-0 z-30 border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)]/90 backdrop-blur-md"
     >
-      <div className="mx-auto grid h-16 max-w-[480px] grid-cols-2 items-center gap-2.5 px-4">
+      <div className="mx-auto grid h-16 max-w-[480px] grid-cols-[1fr_auto_1fr] items-center gap-3 px-4">
         <Link
           href={isAuthenticated ? '/chat' : '/login'}
           prefetch
@@ -35,6 +35,15 @@ export function BottomNav({ isAuthenticated }: BottomNavProps) {
             <User className="h-4.5 w-4.5" />
           )}
           <span>{isAuthenticated ? 'Trợ lý' : 'Đăng nhập'}</span>
+        </Link>
+
+        <Link
+          href="/capture"
+          prefetch
+          aria-label="Nhập kho nhanh"
+          className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--accent-primary)] text-white shadow-lg transition-transform active:scale-90"
+        >
+          <Plus className="h-6 w-6 stroke-[2.5]" />
         </Link>
 
         <Link

@@ -202,7 +202,7 @@ export function InventoryKnowledgeGraph() {
   const maskCost = Boolean(security?.maskCostOnGraph);
 
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-[var(--bg-canvas)] pb-20">
+    <div className="flex min-h-[100dvh] flex-col bg-transparent pb-20">
       {/* Minimalist Mobile-Native Header */}
       <header className="sticky top-0 z-20 space-y-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 px-4 pt-3 pb-3 backdrop-blur-md">
         <div className="flex items-center justify-between gap-2">

@@ -362,7 +362,7 @@ export function InventoryChatWorkspace() {
     : SLASH_COMMANDS;
 
   return (
-    <div className="flex h-[100dvh] flex-col bg-[var(--bg-canvas)] pb-16">
+    <div className="flex h-[100dvh] flex-col bg-transparent pb-16">
       {/* Minimalist mobile-native header with subtle organic curve accent */}
       <header className="relative shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 px-4 pt-3 pb-2.5 backdrop-blur-md">
         <div className="flex items-center justify-between gap-2">

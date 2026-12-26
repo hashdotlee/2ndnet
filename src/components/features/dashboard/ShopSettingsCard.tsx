@@ -81,6 +81,11 @@ export function ShopSettingsCard({
         throw new Error(json.message ?? 'Không thể lưu cài đặt.');
       }
       setSaved(true);
+      window.dispatchEvent(
+        new CustomEvent('2handnet-shop-theme-updated', {
+          detail: { accentColor, bannerUrl: bannerUrl.trim() || null },
+        })
+      );
       window.setTimeout(() => setSaved(false), 2000);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Lỗi kết nối.');
@@ -159,7 +164,7 @@ export function ShopSettingsCard({
 
       <div className="space-y-1.5">
         <span className="text-[var(--text-xs)] text-[var(--text-secondary)]">
-          Ảnh nền / Ảnh bìa shop
+          Ảnh nền mờ toàn giao diện (ẩn phía sau app)
         </span>
         {bannerUrl && (
           <div className="relative h-20 w-full overflow-hidden rounded-[var(--radius-sm)] border border-[var(--border-subtle)]">

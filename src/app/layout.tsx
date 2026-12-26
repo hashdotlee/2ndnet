@@ -4,6 +4,9 @@ import { Plus_Jakarta_Sans } from 'next/font/google';
 import { APP_CONFIG } from '@/config/app.config';
 import { PwaRegistrar } from '@/components/ui/PwaRegistrar';
 import { CookieConsentBanner } from '@/components/ui/CookieConsentBanner';
+import { ShopThemeBackdrop } from '@/components/ui/ShopThemeBackdrop';
+import { isSupabaseConfigured } from '@/config/env';
+import { createSupabaseServerClient } from '@/lib/supabase/server';
 import './globals.css';
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -39,12 +42,39 @@ export const viewport: Viewport = {
   maximumScale: 1,
 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  let accentColor: string | null = null;
+  let bannerUrl: string | null = null;
+
+  if (isSupabaseConfigured()) {
+    try {
+      const supabase = await createSupabaseServerClient();
+      const user = supabase ? (await supabase.auth.getUser()).data.user : null;
+      if (supabase && user) {
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('accent_color, banner_url')
+          .eq('id', user.id)
+          .maybeSingle();
+        const row = profile as { accent_color?: string | null; banner_url?: string | null } | null;
+        accentColor = row?.accent_color ?? null;
+        bannerUrl = row?.banner_url ?? null;
+      }
+    } catch {
+      // ignore layout theme load errors
+    }
+  }
+
   return (
-    <html lang="vi" className={plusJakarta.variable}>
-      <body>
+    <html
+      lang="vi"
+      className={plusJakarta.variable}
+      style={accentColor ? ({ '--accent-primary': accentColor } as React.CSSProperties) : undefined}
+    >
+      <body className="relative">
+        <ShopThemeBackdrop initialAccentColor={accentColor} initialBannerUrl={bannerUrl} />
         <PwaRegistrar />
-        {children}
+        <div className="relative z-10">{children}</div>
         <CookieConsentBanner />
       </body>
     </html>
