@@ -1,7 +1,7 @@
 'use client';
 
-import { useRef } from 'react';
-import { Camera, ImagePlus, RefreshCw, Send, X } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Camera, ImagePlus, RefreshCw, Ruler, Send, X } from 'lucide-react';
 import { UI_CONFIG } from '@/config/ui.config';
 import { useCameraCapture } from '@/hooks/useCameraCapture';
 import { ActionButton } from '@/components/ui';
@@ -18,6 +18,7 @@ export function LocketCamera({
   disabled = false,
 }: LocketCameraProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [showScaleTip, setShowScaleTip] = useState(false);
 
   const {
     videoRef,
@@ -51,6 +52,31 @@ export function LocketCamera({
             <Camera className="h-10 w-10 text-[var(--text-muted)]" />
             <p className="text-[var(--text-sm)] text-[var(--text-secondary)]">
               {cameraError ?? 'Đang mở camera...'}
+            </p>
+          </div>
+        )}
+
+        <button
+          type="button"
+          onClick={() => setShowScaleTip((v) => !v)}
+          aria-label="Mẹo đo kích thước bằng vật chuẩn"
+          className={`absolute top-3 left-3 inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-[12px] font-semibold backdrop-blur-sm transition-colors ${
+            showScaleTip
+              ? 'bg-[var(--accent-primary)] text-white'
+              : 'bg-[var(--bg-overlay)] text-[var(--text-primary)]'
+          }`}
+        >
+          <Ruler className="h-4 w-4" />
+          Đo kích thước
+        </button>
+
+        {showScaleTip && (
+          <div className="absolute top-14 right-3 left-3 z-10 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-black/85 p-2.5 text-[12px] text-white/90 backdrop-blur-md">
+            <p className="font-semibold text-[var(--accent-primary)]">
+              Đặt 1 vật chuẩn sát cạnh tranh / đồ trang trí khi chụp:
+            </p>
+            <p className="mt-0.5 text-white/80">
+              • Tờ giấy A4 &nbsp;• Thẻ cứng (ATM/thẻ xe) &nbsp;• Bút bi &nbsp;• Viên pin AA/AAA &nbsp;• Gang tay
             </p>
           </div>
         )}

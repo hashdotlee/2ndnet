@@ -1,6 +1,17 @@
 import { z } from 'zod';
 import { APP_CONFIG } from '@/config/app.config';
 import { safeParseAiJson } from '@/lib/ai-json';
+import {
+  applyDimensionsToAttributes,
+  computeDimensionsFromBoxes,
+  DIMENSION_ATTRIBUTE_KEYS,
+  isDecorOrArtCategory,
+  REFERENCE_OBJECTS,
+  type DimensionSource,
+  type ReferenceObjectType,
+} from '@/lib/dimensions';
+import { GROUP_ITEMS_KEY, GROUP_POST_KEY } from '@/lib/group-items';
+import { CAPTURE_PROVINCE_KEY } from '@/lib/location';
 import { createGeminiClient } from '@/lib/gemini';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import {
@@ -14,9 +25,49 @@ import {
   type ProductAnalysisResult,
 } from '@/schemas/product.schema';
 
+const box2dSchema = z
+  .tuple([
+    z.coerce.number().min(0).max(1000),
+    z.coerce.number().min(0).max(1000),
+    z.coerce.number().min(0).max(1000),
+    z.coerce.number().min(0).max(1000),
+  ])
+  .nullable()
+  .catch(null);
+
+const dimensionAnalysisSchema = z
+  .object({
+    source: z
+      .enum(['label_ocr', 'web_spec', 'reference_object', 'context_estimate', 'none'])
+      .catch('none'),
+    width_cm: z.coerce.number().positive().nullable().catch(null),
+    height_cm: z.coerce.number().positive().nullable().catch(null),
+    depth_cm: z.coerce.number().positive().nullable().catch(null),
+    reference_type: z
+      .enum([
+        'a4_paper',
+        'id_card',
+        'ballpoint_pen',
+        'aa_battery',
+        'aaa_battery',
+        'hand_span',
+        'soda_can',
+        'wall_outlet',
+        'floor_tile_60',
+        'floor_tile_40',
+      ])
+      .nullable()
+      .catch(null),
+    reference_box: box2dSchema,
+    target_box: box2dSchema,
+  })
+  .nullable()
+  .catch(null);
+
 const aiEnvelopeSchema = productAnalysisResultSchema.extend({
   new_attribute_definitions: z.array(attributeDefinitionSchema).catch([]),
   new_recommended_shots: z.array(recommendedShotSchema).catch([]),
+  dimension_analysis: dimensionAnalysisSchema,
 });
 
 interface ImageInput {
@@ -46,13 +97,20 @@ function mergeDefinitions(
   return [...base, ...extra];
 }
 
+const INTERNAL_ATTR_KEYS = new Set<string>([
+  ...DIMENSION_ATTRIBUTE_KEYS,
+  CAPTURE_PROVINCE_KEY,
+  GROUP_POST_KEY,
+  GROUP_ITEMS_KEY,
+]);
+
 function inferMissingDefinitions(
   attributes: Record<string, unknown>,
   known: AttributeDefinition[]
 ): AttributeDefinition[] {
   const knownKeys = new Set(known.map((d) => d.key));
   return Object.keys(attributes)
-    .filter((key) => /^[a-z0-9_]+$/.test(key) && !knownKeys.has(key))
+    .filter((key) => /^[a-z0-9_]+$/.test(key) && !knownKeys.has(key) && !INTERNAL_ATTR_KEYS.has(key))
     .map((key) => ({
       key,
       label: key.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase()),
@@ -161,6 +219,62 @@ async function finalizeAnalysis(
     return matched ?? shot;
   });
 
+  // Apply 4-tier dimension resolution
+  const dim = parsed.dimension_analysis;
+  if (dim && dim.source !== 'none') {
+    let resolvedWidth = dim.width_cm;
+    let resolvedHeight = dim.height_cm;
+    const resolvedDepth = dim.depth_cm;
+    let resolvedSource: DimensionSource = dim.source;
+    let refLabel: string | undefined;
+
+    if (
+      dim.reference_type &&
+      dim.reference_box &&
+      dim.target_box
+    ) {
+      const computed = computeDimensionsFromBoxes(
+        dim.reference_type as ReferenceObjectType,
+        dim.reference_box,
+        dim.target_box
+      );
+      if (computed) {
+        resolvedWidth = computed.widthCm;
+        resolvedHeight = computed.heightCm;
+        resolvedSource = 'reference_object';
+        refLabel = computed.refLabel;
+      } else if (REFERENCE_OBJECTS[dim.reference_type]) {
+        refLabel = REFERENCE_OBJECTS[dim.reference_type].label;
+      }
+    }
+
+    if (resolvedWidth || resolvedHeight || resolvedDepth) {
+      normalizedResult.attributes = applyDimensionsToAttributes(normalizedResult.attributes, {
+        widthCm: resolvedWidth,
+        heightCm: resolvedHeight,
+        depthCm: resolvedDepth,
+        source: resolvedSource,
+        refLabel,
+      });
+    }
+  }
+
+  // Suggest reference-object shot for paintings/decor when dimensions lack exact/reference calibration
+  const needsExactScale =
+    !dim || dim.source === 'none' || dim.source === 'context_estimate';
+  if (
+    needsExactScale &&
+    isDecorOrArtCategory(normalizedResult.category_slug, normalizedResult.title) &&
+    !normalizedResult.missing_shots.some((s) => s.id === 'reference_scale_shot')
+  ) {
+    normalizedResult.missing_shots.push({
+      id: 'reference_scale_shot',
+      label: 'Chụp kèm vật chuẩn đo kích thước',
+      reason:
+        'Đặt tờ A4, thẻ cứng, bút bi, viên pin hoặc gang tay sát cạnh tranh/đồ trang trí để đo chuẩn kích thước thật.',
+    });
+  }
+
   return {
     analysis: normalizedResult,
     definitions,
@@ -196,7 +310,12 @@ export async function analyzeProductImagesWithSchema(
     '4. Kiểm tra các góc ảnh quan trọng còn thiếu so với recommended_shots để liệt kê vào "missing_shots" dạng object tiếng Việt: [{"id":"...","label":"Nhãn tiếng Việt","reason":"Lý do tiếng Việt"}].',
     '5. Ước tính khoảng giá đồ cũ tại Việt Nam (VNĐ): suggested_price_min và suggested_price_max.',
     '6. Viết "ai_caption" tiếng Việt ngắn gọn, tự nhiên để đăng bán Facebook/Zalo.',
-    'JSON: { category_slug, category_display_name, title, brand, condition_percent, condition_notes, attributes, missing_shots, suggested_price_min, suggested_price_max, ai_caption, new_attribute_definitions, new_recommended_shots }.',
+    '7. Xác định KÍCH THƯỚC VẬT LÝ (cm) sát thực tế nhất trong "dimension_analysis" theo thứ tự ưu tiên từ cao xuống thấp:',
+    '   - "label_ocr": đọc kích thước ghi trên tem, mặt sau khung tranh, hộp hoặc thước dây có trong ảnh.',
+    '   - "web_spec": nếu biết rõ hãng & model chuẩn, lấy kích thước niêm yết chính hãng (width_cm = chiều ngang/rộng, height_cm = chiều cao/dọc, depth_cm = độ dày/sâu).',
+    '   - "reference_object": nếu trong ảnh có vật chuẩn tham chiếu (a4_paper: tờ A4, id_card: thẻ ATM/CCCD/thẻ xe, ballpoint_pen: bút bi, aa_battery: pin AA, aaa_battery: pin AAA, hand_span: gang tay/bàn tay mở, soda_can: lon 330ml, wall_outlet: ổ điện tường, floor_tile_60: gạch 60x60, floor_tile_40: gạch 40x40), hãy trả về reference_type cùng tọa độ bounding box chuẩn hóa 0..1000 [ymin, xmin, ymax, xmax] cho cả "reference_box" (vật chuẩn) và "target_box" (sản phẩm chính).',
+    '   - "context_estimate": nếu không có cả 3 nguồn trên, ước lượng tương đối width_cm, height_cm, depth_cm theo bối cảnh (đặc biệt quan trọng cho tranh treo tường, khung ảnh, gương, tượng, lọ hoa, đồ trang trí).',
+    'JSON: { category_slug, category_display_name, title, brand, condition_percent, condition_notes, attributes, missing_shots, suggested_price_min, suggested_price_max, ai_caption, new_attribute_definitions, new_recommended_shots, dimension_analysis: { source, width_cm, height_cm, depth_cm, reference_type, reference_box, target_box } }.',
   ]
     .filter(Boolean)
     .join('\n');
@@ -268,9 +387,10 @@ export async function parseNaturalLanguageProduct(
       : '1. Khớp danh mục phù hợp nhất (hoặc tạo mới nếu chưa có) và trích xuất toàn bộ thông số vào "attributes" theo đúng key chuẩn.',
     '2. Trích xuất tên sản phẩm (title), hãng (brand), độ mới (condition_percent), ghi chú tình trạng, giá bán dự kiến (suggested_price_min/max).',
     '3. Cập nhật "ai_caption" mượt mà bao gồm cả thông tin cũ lẫn chi tiết mới bổ sung.',
-    '4. Để "missing_shots" là mảng rỗng [].',
+    '4. Nếu người dùng có nhắc tới kích thước (VD "ngang 50 cao 70", "to cỡ tờ A4", "dài 2 gang tay"), trích xuất sang cm vào "dimension_analysis" (source: "label_ocr").',
+    '5. Để "missing_shots" là mảng rỗng [].',
     `Nội dung người dùng vừa nhập: "${rawInput}"`,
-    'JSON: { category_slug, category_display_name, title, brand, condition_percent, condition_notes, attributes, missing_shots, suggested_price_min, suggested_price_max, ai_caption, new_attribute_definitions, new_recommended_shots }.',
+    'JSON: { category_slug, category_display_name, title, brand, condition_percent, condition_notes, attributes, missing_shots, suggested_price_min, suggested_price_max, ai_caption, new_attribute_definitions, new_recommended_shots, dimension_analysis: { source, width_cm, height_cm, depth_cm, reference_type: null, reference_box: null, target_box: null } }.',
   ]
     .filter(Boolean)
     .join('\n');

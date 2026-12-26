@@ -56,7 +56,12 @@ export function WatermarkSettingsSection({ username }: WatermarkSettingsSectionP
 
   const previewShop = watermarkConfig.customText.trim() || (username ? `@${username}` : '2handnet');
   const previewLink = username ? `2handnet.shop/${username}` : '2handnet.shop';
-  const previewMeta = '1.250.000đ · Độ mới 95%';
+  const previewMeta = [
+    watermarkConfig.showPriceInfo ? '1.250.000đ · Độ mới 95%' : '',
+    watermarkConfig.showDimensions ? '60×90 cm' : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   const activeStyleLabel =
     STYLE_OPTIONS.find((s) => s.id === watermarkConfig.style)?.label ?? 'Góc mờ';
@@ -120,7 +125,7 @@ export function WatermarkSettingsSection({ username }: WatermarkSettingsSectionP
                 {previewShop !== previewLink && (
                   <p className="text-[9px] font-medium">{previewLink}</p>
                 )}
-                {watermarkConfig.showPriceInfo && (
+                {previewMeta && (
                   <p className="text-[9px] font-medium">{previewMeta}</p>
                 )}
               </div>
@@ -146,7 +151,7 @@ export function WatermarkSettingsSection({ username }: WatermarkSettingsSectionP
                     </div>
                   ))}
                 </div>
-                {watermarkConfig.showPriceInfo && (
+                {previewMeta && (
                   <span
                     className="pointer-events-none absolute right-2.5 bottom-1.5 text-[9px] font-semibold text-white drop-shadow"
                     style={{ opacity: Math.min(0.85, watermarkConfig.opacity + 0.15) }}
@@ -167,7 +172,7 @@ export function WatermarkSettingsSection({ username }: WatermarkSettingsSectionP
                 </span>
                 <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/40 to-transparent px-2.5 pt-4 pb-1.5 leading-tight">
                   <p className="text-[10px] font-bold text-white">Sản phẩm mẫu 2nd</p>
-                  {watermarkConfig.showPriceInfo && (
+                  {previewMeta && (
                     <p className="text-[9px] font-semibold text-emerald-400">{previewMeta}</p>
                   )}
                   <p className="text-[8px] text-white/90">{previewLink}</p>
@@ -312,6 +317,30 @@ export function WatermarkSettingsSection({ username }: WatermarkSettingsSectionP
                   <span
                     className={`inline-block h-4 w-4 rounded-full bg-white transition-transform ${
                       watermarkConfig.showPriceInfo ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {/* Show dimensions toggle (default OFF) */}
+              <div className="flex items-center justify-between gap-2 pt-0.5">
+                <span className="text-[12px] font-medium text-[var(--text-secondary)]">
+                  Gắn kích thước lên ảnh (nếu có)
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={watermarkConfig.showDimensions}
+                  onClick={() =>
+                    updateWatermarkConfig({ showDimensions: !watermarkConfig.showDimensions })
+                  }
+                  className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                    watermarkConfig.showDimensions ? 'bg-[var(--accent-primary)]' : 'bg-white/20'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-4 w-4 rounded-full bg-white transition-transform ${
+                      watermarkConfig.showDimensions ? 'translate-x-6' : 'translate-x-1'
                     }`}
                   />
                 </button>

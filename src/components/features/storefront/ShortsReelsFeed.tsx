@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Check, CheckCircle2, Flag, Home, MessageCircle, RotateCcw, Send, Share2, X } from 'lucide-react';
+import { Check, CheckCircle2, Flag, Home, MessageCircle, RotateCcw, Ruler, Send, Share2, X } from 'lucide-react';
 import {
   ActionButton,
   AttributeChips,
@@ -18,6 +18,14 @@ import {
   formatVnd,
 } from '@/lib/links';
 import { UI_CONFIG } from '@/config/ui.config';
+import {
+  DIMENSION_ATTRIBUTE_KEYS,
+  formatDimensionNumbers,
+  getProductDimensions,
+} from '@/lib/dimensions';
+import { GROUP_ITEMS_KEY, GROUP_POST_KEY } from '@/lib/group-items';
+import { CAPTURE_PROVINCE_KEY } from '@/lib/location';
+import { VisualScaleCard } from '@/components/ui/VisualScaleCard';
 import type { AttributeDefinition } from '@/schemas/category.schema';
 
 export interface PublicProduct {
@@ -66,6 +74,7 @@ export function ShortsReelsFeed({
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [reportProductId, setReportProductId] = useState<string | null>(null);
   const [reportSent, setReportSent] = useState(false);
+  const [scaleModalProduct, setScaleModalProduct] = useState<PublicProduct | null>(null);
   const [contactHint, setContactHint] = useState<string | null>(null);
 
   function showContactHint(msg: string) {
@@ -118,10 +127,18 @@ export function ShortsReelsFeed({
   function mapAttributes(product: PublicProduct) {
     const defs = product.category_slug ? (schemaLabels[product.category_slug] ?? []) : [];
     const labelByKey = new Map(defs.map((d) => [d.key, d.label]));
-    return Object.entries(product.attributes ?? {}).map(([key, value]) => ({
-      label: labelByKey.get(key) ?? key,
-      value: Array.isArray(value) ? value : String(value),
-    }));
+    return Object.entries(product.attributes ?? {})
+      .filter(
+        ([key]) =>
+          !DIMENSION_ATTRIBUTE_KEYS.has(key) &&
+          key !== CAPTURE_PROVINCE_KEY &&
+          key !== GROUP_POST_KEY &&
+          key !== GROUP_ITEMS_KEY
+      )
+      .map(([key, value]) => ({
+        label: labelByKey.get(key) ?? key,
+        value: Array.isArray(value) ? value : String(value),
+      }));
   }
 
   return (
@@ -141,6 +158,7 @@ export function ShortsReelsFeed({
       >
         {products.map((product, idx) => {
           const attrs = mapAttributes(product);
+          const dims = getProductDimensions(product.attributes);
           const shareUrl =
             typeof window !== 'undefined'
               ? buildProductShareUrl(window.location.origin, seller.username, product.id)
@@ -239,6 +257,12 @@ export function ShortsReelsFeed({
                   ariaLabel="Xem toàn bộ thông số"
                   content={
                     <div className="space-y-3 text-[var(--text-sm)]">
+                      {dims && (
+                        <VisualScaleCard
+                          dimensions={dims}
+                          productLabel={product.title ?? 'Sản phẩm'}
+                        />
+                      )}
                       {product.condition_notes && (
                         <p className="text-[var(--text-primary)]">{product.condition_notes}</p>
                       )}
@@ -260,12 +284,22 @@ export function ShortsReelsFeed({
               </div>
 
               <div className="absolute right-16 bottom-6 left-4 z-20 space-y-2">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <StatusPill status={product.sale_status} />
                   {product.condition_percent !== null && (
                     <span className="rounded-[var(--radius-full)] bg-[var(--bg-overlay)] px-2.5 py-1 text-[var(--text-xs)] font-semibold text-[var(--text-primary)]">
                       {product.condition_percent}%
                     </span>
+                  )}
+                  {dims && (
+                    <button
+                      type="button"
+                      onClick={() => setScaleModalProduct(product)}
+                      className="inline-flex items-center gap-1 rounded-[var(--radius-full)] bg-[var(--bg-overlay)] px-2.5 py-1 text-[var(--text-xs)] font-semibold text-[var(--accent-primary)] backdrop-blur-sm hover:bg-white/15"
+                    >
+                      <Ruler className="h-3.5 w-3.5" />
+                      {formatDimensionNumbers(dims, true)}
+                    </button>
                   )}
                 </div>
 
@@ -334,6 +368,19 @@ export function ShortsReelsFeed({
           {contactHint}
         </div>
       )}
+
+      <BottomDrawer
+        open={Boolean(scaleModalProduct)}
+        onClose={() => setScaleModalProduct(null)}
+        title="Kích thước & Tỉ lệ thực tế"
+      >
+        {scaleModalProduct && getProductDimensions(scaleModalProduct.attributes) && (
+          <VisualScaleCard
+            dimensions={getProductDimensions(scaleModalProduct.attributes)!}
+            productLabel={scaleModalProduct.title ?? 'Sản phẩm'}
+          />
+        )}
+      </BottomDrawer>
 
       <BottomDrawer
         open={Boolean(reportProductId)}

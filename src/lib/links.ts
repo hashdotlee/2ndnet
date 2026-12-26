@@ -1,5 +1,12 @@
 import { CAPTURE_PROVINCE_KEY, getProductProvince } from './location';
 import { GROUP_ITEMS_KEY, GROUP_POST_KEY, isGroupPost, parseGroupItems } from './group-items';
+import {
+  DIMENSION_ATTRIBUTE_KEYS,
+  formatDimensionNumbers,
+  formatRelativeComparison,
+  getDimensionSourceBadge,
+  getProductDimensions,
+} from './dimensions';
 
 export interface ShareableProduct {
   id: string;
@@ -45,6 +52,17 @@ export function buildSharePayload(
     lines.push(`📍 Khu vực: ${province}`);
   }
 
+  const dims = getProductDimensions(product.attributes);
+  if (dims) {
+    const numStr = formatDimensionNumbers(dims);
+    const relStr = formatRelativeComparison(dims);
+    const badgeStr = getDimensionSourceBadge(dims);
+    const extra = [relStr, badgeStr].filter(Boolean).join(' · ');
+    if (numStr) {
+      lines.push(`📐 Kích thước: ${numStr}${extra ? ` (${extra})` : ''}`);
+    }
+  }
+
   if (product.ai_caption?.trim()) {
     lines.push('', product.ai_caption.trim());
   }
@@ -69,6 +87,7 @@ export function buildSharePayload(
       key !== CAPTURE_PROVINCE_KEY &&
       key !== GROUP_POST_KEY &&
       key !== GROUP_ITEMS_KEY &&
+      !DIMENSION_ATTRIBUTE_KEYS.has(key) &&
       (Array.isArray(val) ? val.length > 0 : String(val ?? '').trim().length > 0)
   );
 

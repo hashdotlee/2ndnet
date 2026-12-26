@@ -17,6 +17,7 @@ export interface WatermarkConfig {
   opacity: number; // 0.15 - 0.85
   blendMode: WatermarkBlendMode;
   showPriceInfo: boolean;
+  showDimensions: boolean;
   customText: string;
 }
 
@@ -26,6 +27,7 @@ export const DEFAULT_WATERMARK_CONFIG: WatermarkConfig = {
   opacity: 0.35,
   blendMode: 'soft-light',
   showPriceInfo: true,
+  showDimensions: false,
   customText: '',
 };
 
@@ -66,6 +68,10 @@ function parseStoredConfig(raw: string | null): WatermarkConfig {
         typeof parsed.showPriceInfo === 'boolean'
           ? parsed.showPriceInfo
           : DEFAULT_WATERMARK_CONFIG.showPriceInfo,
+      showDimensions:
+        typeof parsed.showDimensions === 'boolean'
+          ? parsed.showDimensions
+          : DEFAULT_WATERMARK_CONFIG.showDimensions,
       customText:
         typeof parsed.customText === 'string'
           ? parsed.customText.slice(0, 48)

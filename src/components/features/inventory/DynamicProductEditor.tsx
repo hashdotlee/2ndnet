@@ -8,8 +8,10 @@ import { compressImageToWebP } from '@/lib/image-compressor';
 import { buildSharePayload } from '@/lib/links';
 import { downloadAllWatermarkedImages } from '@/lib/auto-card';
 import { getProductProvince, getSavedProvince } from '@/lib/location';
+import { formatDimensionNumbers, getProductDimensions } from '@/lib/dimensions';
 import { GROUP_ITEMS_KEY, isGroupPost, parseGroupItems, serializeGroupItems } from '@/lib/group-items';
 import { GroupItemsEditor } from '@/components/features/camera/GroupItemsEditor';
+import { DimensionEditorFields } from './DimensionEditorFields';
 import { openPrintablePriceTag } from '@/lib/print-tag';
 import { useIncludeLinkSetting } from '@/hooks/useIncludeLinkSetting';
 import { useWatermarkSetting } from '@/hooks/useWatermarkSetting';
@@ -174,6 +176,7 @@ export function DynamicProductEditor({
       const watermarkUrl = username
         ? `${APP_CONFIG.domain}/${username}`
         : APP_CONFIG.domain;
+      const dims = getProductDimensions(product.attributes);
       await downloadAllWatermarkedImages(product.images, {
         title: product.title ?? 'Sản phẩm 2nd',
         conditionPercent: product.condition_percent,
@@ -181,6 +184,7 @@ export function DynamicProductEditor({
         shopName: shopName ?? (username ? `@${username}` : APP_CONFIG.name),
         watermarkLink: watermarkUrl,
         locationProvince: province,
+        dimensionsLabel: dims ? formatDimensionNumbers(dims, true) : null,
         watermark: watermarkConfig,
       });
     }
@@ -394,11 +398,17 @@ export function DynamicProductEditor({
               }
             />
           ) : (
-            <DynamicAttributeFields
-              definitions={definitions}
-              values={product.attributes ?? {}}
-              onChange={(attributes) => setProduct({ ...product, attributes })}
-            />
+            <>
+              <DimensionEditorFields
+                attributes={product.attributes ?? {}}
+                onChange={(attributes) => setProduct({ ...product, attributes })}
+              />
+              <DynamicAttributeFields
+                definitions={definitions}
+                values={product.attributes ?? {}}
+                onChange={(attributes) => setProduct({ ...product, attributes })}
+              />
+            </>
           )}
 
           <div className="grid grid-cols-[1fr_auto] items-center gap-2 pt-1">

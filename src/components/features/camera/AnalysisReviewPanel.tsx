@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { ActionButton, StatusPill } from '@/components/ui';
 import { DynamicAttributeFields } from '@/components/features/inventory/DynamicAttributeFields';
+import { DimensionEditorFields } from '@/components/features/inventory/DimensionEditorFields';
 import { GROUP_ITEMS_KEY, isGroupPost, parseGroupItems, serializeGroupItems } from '@/lib/group-items';
 import { GroupItemsEditor } from './GroupItemsEditor';
 import { PriceTrendMiniChart } from './PriceTrendMiniChart';
@@ -290,11 +291,17 @@ export function AnalysisReviewPanel({
               }}
             />
           ) : (
-            <DynamicAttributeFields
-              definitions={definitions}
-              values={draft.attributes}
-              onChange={(attributes) => onDraftChange({ ...draft, attributes })}
-            />
+            <>
+              <DimensionEditorFields
+                attributes={draft.attributes}
+                onChange={(attributes) => onDraftChange({ ...draft, attributes })}
+              />
+              <DynamicAttributeFields
+                definitions={definitions}
+                values={draft.attributes}
+                onChange={(attributes) => onDraftChange({ ...draft, attributes })}
+              />
+            </>
           )}
 
           <label className="block space-y-1">

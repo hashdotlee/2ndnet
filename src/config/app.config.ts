@@ -6,7 +6,7 @@ export const APP_CONFIG = {
   ai: {
     model: 'gemini-3.5-flash-lite',
     defaultEnableWebSearch: true,
-    maxAnalyzeOutputTokens: 1024,
+    maxAnalyzeOutputTokens: 1536,
     maxReplyOutputTokens: 256,
     maxPriceResearchOutputTokens: 1536,
     maxStrategyOutputTokens: 768,

@@ -13,6 +13,7 @@ interface AutoCardInput {
   shopName?: string;
   watermarkLink?: string;
   locationProvince?: string | null;
+  dimensionsLabel?: string | null;
   fileName?: string;
   watermark?: Partial<WatermarkConfig>;
 }
@@ -48,7 +49,7 @@ function drawSubtleCornerWatermark(
       size: secondarySize,
     });
   }
-  if (config.showPriceInfo && metaText) {
+  if (metaText) {
     lines.push({
       text: metaText,
       font: `600 ${secondarySize}px sans-serif`,
@@ -133,7 +134,7 @@ function drawDiagonalBlendWatermark(
   }
   ctx.restore();
 
-  if (config.showPriceInfo && metaText) {
+  if (metaText) {
     const pad = Math.round(Math.min(width, height) * 0.035);
     const metaSize = Math.max(13, Math.round(width * 0.024));
     ctx.save();
@@ -204,10 +205,10 @@ function drawMinimalBarWatermark(
   ctx.fillText(
     title.slice(0, 42),
     pad,
-    height - pad - (config.showPriceInfo && metaText ? metaSize + 8 : 0) - linkSize - 8
+    height - pad - (metaText ? metaSize + 8 : 0) - linkSize - 8
   );
 
-  if (config.showPriceInfo && metaText) {
+  if (metaText) {
     ctx.fillStyle = '#34D399';
     ctx.font = `700 ${metaSize}px sans-serif`;
     ctx.fillText(metaText, pad, height - pad - linkSize - 6);
@@ -228,6 +229,7 @@ export async function downloadAutoCardImage({
   shopName,
   watermarkLink,
   locationProvince,
+  dimensionsLabel,
   fileName,
   watermark,
 }: AutoCardInput): Promise<void> {
@@ -262,8 +264,9 @@ export async function downloadAutoCardImage({
     const linkWithLocation = [cleanLink, provinceLabel].filter(Boolean).join(' · ');
 
     const metaParts = [
-      listedPrice !== null ? formatVnd(listedPrice) : null,
-      conditionPercent !== null ? `Độ mới ${conditionPercent}%` : null,
+      config.showPriceInfo && listedPrice !== null ? formatVnd(listedPrice) : null,
+      config.showPriceInfo && conditionPercent !== null ? `Độ mới ${conditionPercent}%` : null,
+      config.showDimensions && dimensionsLabel?.trim() ? `KT ${dimensionsLabel.trim()}` : null,
     ].filter(Boolean);
     const metaText = metaParts.join(' · ');
 
