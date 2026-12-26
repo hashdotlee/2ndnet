@@ -4,6 +4,7 @@ import { checkDailyAiQuota } from '@/lib/rate-limit';
 import { getEffectiveUserPlan } from '@/services/plans';
 import { analyzeProductImagesWithSchema } from '@/services/ai-analyzer';
 import { analyzeGroupImages } from '@/services/group-analyzer';
+import type { CaptionStyle, PricingScenario } from '@/lib/posting-strategy';
 import { UI_CONFIG } from '@/config/ui.config';
 
 export async function POST(request: Request) {
@@ -46,15 +47,35 @@ export async function POST(request: Request) {
     const plan = await getEffectiveUserPlan(supabase, user.id);
     const enableWebSearch = plan.webSearchAi && formData.get('webSearch') === 'true';
     const mode = formData.get('mode') === 'group' ? 'group' : 'single';
+    const rawScenario = formData.get('pricingScenario');
+    const pricingScenario: PricingScenario =
+      rawScenario === 'clearance' ||
+      rawScenario === 'quick_pass' ||
+      rawScenario === 'standard' ||
+      rawScenario === 'collectible'
+        ? rawScenario
+        : 'standard';
+    const rawStyle = formData.get('captionStyle');
+    const captionStyle: CaptionStyle =
+      rawStyle === 'concise' ||
+      rawStyle === 'standard' ||
+      rawStyle === 'detailed' ||
+      rawStyle === 'storytelling'
+        ? rawStyle
+        : 'standard';
 
     if (mode === 'group') {
-      const analysis = await analyzeGroupImages(inlineImages, enableWebSearch);
+      const analysis = await analyzeGroupImages(inlineImages, enableWebSearch, {
+        pricingScenario,
+        captionStyle,
+      });
       return NextResponse.json({ ok: true, analysis, definitions: [] });
     }
 
     const { analysis, definitions } = await analyzeProductImagesWithSchema(
       inlineImages,
-      enableWebSearch
+      enableWebSearch,
+      { pricingScenario, captionStyle }
     );
     return NextResponse.json({ ok: true, analysis, definitions });
   } catch (err) {

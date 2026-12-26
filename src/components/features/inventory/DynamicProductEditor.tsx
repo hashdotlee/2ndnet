@@ -15,6 +15,7 @@ import { DimensionEditorFields } from './DimensionEditorFields';
 import { openPrintablePriceTag } from '@/lib/print-tag';
 import { useIncludeLinkSetting } from '@/hooks/useIncludeLinkSetting';
 import { useWatermarkSetting } from '@/hooks/useWatermarkSetting';
+import { usePostingStrategySetting } from '@/hooks/usePostingStrategySetting';
 import type { AttributeDefinition, RecommendedShot } from '@/schemas/category.schema';
 import type { ProductImage } from '@/schemas/product.schema';
 import { DynamicAttributeFields } from './DynamicAttributeFields';
@@ -62,6 +63,7 @@ export function DynamicProductEditor({
   const [appending, setAppending] = useState(false);
   const { includeLinkOnCopy } = useIncludeLinkSetting();
   const { watermarkConfig } = useWatermarkSetting();
+  const { strategyConfig } = usePostingStrategySetting();
 
   useEffect(() => {
     setConfirmDelete(false);
@@ -169,6 +171,7 @@ export function DynamicProductEditor({
       includeLink: includeLinkOnCopy,
       attributeLabels,
       province,
+      strategy: strategyConfig,
     });
     await navigator.clipboard.writeText(payload);
 

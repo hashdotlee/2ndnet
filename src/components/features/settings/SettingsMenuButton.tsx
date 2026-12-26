@@ -12,6 +12,7 @@ import { usePwaInstall } from '@/hooks/usePwaInstall';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { ShopSettingsCard } from '@/components/features/dashboard/ShopSettingsCard';
 import { WatermarkSettingsSection } from './WatermarkSettingsSection';
+import { PostingStrategySettingsSection } from './PostingStrategySettingsSection';
 
 interface SettingsMenuButtonProps {
   isAuthenticated: boolean;
@@ -137,6 +138,8 @@ export function SettingsMenuButton({
               />
             </button>
           </div>
+
+          <PostingStrategySettingsSection />
 
           <WatermarkSettingsSection username={username} />
 

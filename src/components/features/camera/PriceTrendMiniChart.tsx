@@ -5,6 +5,12 @@ import Link from 'next/link';
 import { ExternalLink, Loader2, Lock, TrendingUp } from 'lucide-react';
 import { BottomDrawer } from '@/components/ui';
 import { formatVnd } from '@/lib/links';
+import {
+  applyScenarioToMarketBaseline,
+  PRICING_SCENARIO_META,
+  type PricingScenario,
+} from '@/lib/posting-strategy';
+import { usePostingStrategySetting } from '@/hooks/usePostingStrategySetting';
 import type { MarketPriceResult } from '@/services/price-research';
 
 interface PriceTrendMiniChartProps {
@@ -13,6 +19,7 @@ interface PriceTrendMiniChartProps {
   conditionPercent: number | null;
   currentPrice: number | null;
   canUsePriceChart?: boolean;
+  pricingScenario?: PricingScenario;
   onApplySuggestedPrice: (price: number) => void;
 }
 
@@ -107,8 +114,11 @@ export function PriceTrendMiniChart({
   conditionPercent,
   currentPrice,
   canUsePriceChart = true,
+  pricingScenario,
   onApplySuggestedPrice,
 }: PriceTrendMiniChartProps) {
+  const { strategyConfig } = usePostingStrategySetting();
+  const activeScenario = pricingScenario ?? strategyConfig.pricingScenario;
   const [data, setData] = useState<MarketPriceResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -150,7 +160,11 @@ export function PriceTrendMiniChart({
   }, [title, brand, conditionPercent]);
 
   const history = data?.price_history ?? [];
-  const activePrice = currentPrice ?? data?.suggested_price ?? 0;
+  const scenarioSuggestedPrice =
+    data && data.suggested_price > 0
+      ? applyScenarioToMarketBaseline(data.suggested_price, activeScenario)
+      : 0;
+  const activePrice = currentPrice ?? scenarioSuggestedPrice;
 
   // Ensure the current/suggested price is always the final point ON the smooth curve
   const series =
@@ -216,20 +230,25 @@ export function PriceTrendMiniChart({
             <SmoothCurveSvg series={series} width={320} height={88} gradientId="fullPriceGrad" />
           </div>
 
-          {data && data.suggested_price > 0 && (
+          {data && scenarioSuggestedPrice > 0 && (
             <div className="flex items-center justify-between rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] p-3">
               <div>
                 <p className="text-[var(--text-xs)] text-[var(--text-secondary)]">
-                  Giá gợi ý hiện tại
+                  Giá gợi ý ({PRICING_SCENARIO_META[activeScenario].label})
                 </p>
                 <p className="text-[var(--text-lg)] font-bold text-[var(--accent-primary)]">
-                  {formatVnd(data.suggested_price)}
+                  {formatVnd(scenarioSuggestedPrice)}
                 </p>
+                {activeScenario !== 'standard' && (
+                  <p className="text-[11px] text-[var(--text-muted)]">
+                    Giá chợ chuẩn: {formatVnd(data.suggested_price)}
+                  </p>
+                )}
               </div>
               <button
                 type="button"
                 onClick={() => {
-                  onApplySuggestedPrice(data.suggested_price);
+                  onApplySuggestedPrice(scenarioSuggestedPrice);
                   setDrawerOpen(false);
                 }}
                 className="min-h-[40px] whitespace-nowrap rounded-[var(--radius-sm)] bg-[var(--accent-primary)] px-3 text-[13px] font-semibold text-white"

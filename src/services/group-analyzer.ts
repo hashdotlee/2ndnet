@@ -8,6 +8,12 @@ import {
   serializeGroupItems,
   type GroupItem,
 } from '@/lib/group-items';
+import {
+  applyScenarioToMarketBaseline,
+  buildStrategyPromptBlock,
+  type CaptionStyle,
+  type PricingScenario,
+} from '@/lib/posting-strategy';
 import type { ProductAnalysisResult } from '@/schemas/product.schema';
 
 const rawGroupItemSchema = z.object({
@@ -33,11 +39,15 @@ interface ImageInput {
 
 export async function analyzeGroupImages(
   images: ImageInput[],
-  enableWebSearch = false
+  enableWebSearch = false,
+  strategy?: { pricingScenario?: PricingScenario; captionStyle?: CaptionStyle }
 ): Promise<ProductAnalysisResult> {
+  const scenario = strategy?.pricingScenario ?? 'standard';
+  const style = strategy?.captionStyle ?? 'standard';
   const prompt = [
     'Bạn là trợ lý bán đồ cũ (2nd-hand) tại Việt Nam.',
     'Ảnh chụp một NHÓM nhiều món đồ cần pass chung trong 1 bài viết.',
+    buildStrategyPromptBlock(scenario, style),
     'Hãy nhận diện TẤT CẢ các món đồ riêng biệt có trong ảnh.',
     'Nếu có món nào bị mờ, che khuất, quá nhỏ hoặc không thể nhận diện chắc chắn là gì, hãy đặt needs_closeup = true và ghi rõ closeup_reason (gợi ý chụp lại hoặc chụp cận cảnh).',
     'Chỉ trả về DUY NHẤT 1 JSON hợp lệ (không giải thích thừa):',
@@ -89,7 +99,10 @@ export async function analyzeGroupImages(
     name: item.name,
     position_hint: item.position_hint,
     condition_percent: item.condition_percent,
-    listed_price: item.listed_price,
+    listed_price:
+      item.listed_price !== null && item.listed_price > 0
+        ? applyScenarioToMarketBaseline(item.listed_price, scenario)
+        : item.listed_price,
     needs_closeup: item.needs_closeup,
     closeup_reason: item.closeup_reason || undefined,
   }));

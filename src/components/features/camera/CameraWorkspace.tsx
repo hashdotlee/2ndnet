@@ -8,6 +8,8 @@ import { APP_CONFIG } from '@/config/app.config';
 import { PLANS, type PlanId } from '@/config/plans.config';
 import { ActionButton, InfoTrigger } from '@/components/ui';
 import { useWebSearchSetting } from '@/hooks/useWebSearchSetting';
+import { usePostingStrategySetting } from '@/hooks/usePostingStrategySetting';
+import { resolvePriceForScenario, type PricingScenario } from '@/lib/posting-strategy';
 import { CAPTURE_PROVINCE_KEY, detectCurrentProvince, getSavedProvince } from '@/lib/location';
 import { GROUP_ITEMS_KEY, GROUP_POST_KEY, parseGroupItems } from '@/lib/group-items';
 import { SettingsMenuButton } from '@/components/features/settings/SettingsMenuButton';
@@ -24,20 +26,25 @@ interface CameraWorkspaceProps {
   supabaseConfigured: boolean;
 }
 
-function toDraft(analysis: ProductAnalysisResult, prev?: LocalDraft | null): LocalDraft {
+function toDraft(
+  analysis: ProductAnalysisResult,
+  prev?: LocalDraft | null,
+  scenario: PricingScenario = 'standard'
+): LocalDraft {
+  const minP = analysis.suggested_price_min || prev?.suggested_price_min || null;
+  const maxP = analysis.suggested_price_max || prev?.suggested_price_max || null;
+  const scenarioPrice = resolvePriceForScenario(minP, maxP, scenario);
+
   return {
     category_slug: analysis.category_slug || prev?.category_slug || null,
     title: analysis.title || prev?.title || '',
     brand: analysis.brand || prev?.brand || '',
     condition_percent: analysis.condition_percent ?? prev?.condition_percent ?? 90,
     condition_notes: analysis.condition_notes || prev?.condition_notes || '',
-    listed_price:
-      analysis.suggested_price_min > 0
-        ? analysis.suggested_price_min
-        : (prev?.listed_price ?? null),
+    listed_price: scenarioPrice ?? prev?.listed_price ?? null,
     quantity: prev?.quantity ?? 1,
-    suggested_price_min: analysis.suggested_price_min || prev?.suggested_price_min || null,
-    suggested_price_max: analysis.suggested_price_max || prev?.suggested_price_max || null,
+    suggested_price_min: minP,
+    suggested_price_max: maxP,
     ai_caption: analysis.ai_caption || prev?.ai_caption || '',
     attributes: { ...(prev?.attributes ?? {}), ...analysis.attributes },
     missing_shots:
@@ -74,6 +81,7 @@ export function CameraWorkspace({
   const splitRef = useRef<HTMLDivElement | null>(null);
   const [topPercent, setTopPercent] = useState(26);
   const { webSearchEnabled } = useWebSearchSetting();
+  const { strategyConfig } = usePostingStrategySetting();
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [status, setStatus] = useState<'idle' | 'analyzing' | 'ready' | 'failed'>('idle');
   const [draft, setDraft] = useState<LocalDraft | null>(null);
@@ -115,6 +123,8 @@ export function CameraWorkspace({
     const fd = new FormData();
     fd.append('webSearch', String(canWebSearch && webSearchEnabled));
     fd.append('mode', captureMode);
+    fd.append('pricingScenario', strategyConfig.pricingScenario);
+    fd.append('captionStyle', strategyConfig.captionStyle);
     files.forEach((f) => fd.append('images', f));
 
     try {
@@ -133,7 +143,7 @@ export function CameraWorkspace({
         throw new Error(json?.message ?? `Lỗi phân tích (HTTP ${res.status}).`);
       }
 
-      const nextDraft = toDraft(json.analysis);
+      const nextDraft = toDraft(json.analysis, null, strategyConfig.pricingScenario);
       if (captureMode === 'group') {
         const items = parseGroupItems(nextDraft.attributes);
         if (items.length > 0) {
@@ -157,6 +167,8 @@ export function CameraWorkspace({
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         text,
+        pricingScenario: strategyConfig.pricingScenario,
+        captionStyle: strategyConfig.captionStyle,
         existing: draft
           ? {
               category_slug: draft.category_slug,
@@ -185,7 +197,7 @@ export function CameraWorkspace({
       return;
     }
 
-    setDraft((prev) => toDraft(json.analysis!, prev));
+    setDraft((prev) => toDraft(json.analysis!, prev, strategyConfig.pricingScenario));
     if (json.definitions && json.definitions.length > 0) {
       setDefinitions(json.definitions);
     }

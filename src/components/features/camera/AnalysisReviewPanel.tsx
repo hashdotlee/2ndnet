@@ -15,6 +15,13 @@ import { ActionButton, StatusPill } from '@/components/ui';
 import { DynamicAttributeFields } from '@/components/features/inventory/DynamicAttributeFields';
 import { DimensionEditorFields } from '@/components/features/inventory/DimensionEditorFields';
 import { GROUP_ITEMS_KEY, isGroupPost, parseGroupItems, serializeGroupItems } from '@/lib/group-items';
+import {
+  PRICING_SCENARIO_META,
+  resolvePriceForScenario,
+  roundVndPrice,
+  type PricingScenario,
+} from '@/lib/posting-strategy';
+import { usePostingStrategySetting } from '@/hooks/usePostingStrategySetting';
 import { GroupItemsEditor } from './GroupItemsEditor';
 import { PriceTrendMiniChart } from './PriceTrendMiniChart';
 import type { AttributeDefinition, RecommendedShot } from '@/schemas/category.schema';
@@ -65,6 +72,7 @@ export function AnalysisReviewPanel({
 }: AnalysisReviewPanelProps) {
   const [naturalText, setNaturalText] = useState('');
   const [parsingText, setParsingText] = useState(false);
+  const { strategyConfig, updateStrategyConfig } = usePostingStrategySetting();
 
   async function handleParse() {
     if (naturalText.trim().length < 4 || parsingText) return;
@@ -206,11 +214,54 @@ export function AnalysisReviewPanel({
           </label>
 
           <div className="space-y-2">
-            <label className="block space-y-1">
-              <span className="text-[var(--text-xs)] text-[var(--text-secondary)]">
-                Giá bán (VNĐ) · Xu hướng thị trường
-              </span>
-              <div className="flex items-center gap-2">
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[var(--text-xs)] text-[var(--text-secondary)]">
+                  Giá bán (VNĐ) · Kịch bản định giá
+                </span>
+              </div>
+              <div className="grid grid-cols-4 gap-1 rounded-[8px] bg-[var(--bg-elevated)] p-1">
+                {(['clearance', 'quick_pass', 'standard', 'collectible'] as PricingScenario[]).map(
+                  (scen) => {
+                    const active = strategyConfig.pricingScenario === scen;
+                    return (
+                      <button
+                        key={scen}
+                        type="button"
+                        onClick={() => {
+                          const prevMult =
+                            PRICING_SCENARIO_META[strategyConfig.pricingScenario].marketMultiplier;
+                          const nextMult = PRICING_SCENARIO_META[scen].marketMultiplier;
+                          updateStrategyConfig({ pricingScenario: scen });
+
+                          const fromRange = resolvePriceForScenario(
+                            draft.suggested_price_min,
+                            draft.suggested_price_max,
+                            scen
+                          );
+                          if (fromRange !== null) {
+                            onDraftChange({ ...draft, listed_price: fromRange });
+                          } else if (draft.listed_price && draft.listed_price > 0) {
+                            const baseline = draft.listed_price / prevMult;
+                            onDraftChange({
+                              ...draft,
+                              listed_price: roundVndPrice(baseline * nextMult),
+                            });
+                          }
+                        }}
+                        className={`min-h-[30px] rounded-[6px] px-1 text-[11px] font-semibold transition-colors ${
+                          active
+                            ? 'bg-[var(--accent-primary)] text-white'
+                            : 'text-[var(--text-secondary)] hover:text-white'
+                        }`}
+                      >
+                        {PRICING_SCENARIO_META[scen].label}
+                      </button>
+                    );
+                  }
+                )}
+              </div>
+              <div className="flex items-center gap-2 pt-0.5">
                 <input
                   type="number"
                   value={draft.listed_price ?? ''}
@@ -228,12 +279,13 @@ export function AnalysisReviewPanel({
                   conditionPercent={draft.condition_percent}
                   currentPrice={draft.listed_price}
                   canUsePriceChart={canUsePriceChart}
+                  pricingScenario={strategyConfig.pricingScenario}
                   onApplySuggestedPrice={(price) =>
                     onDraftChange({ ...draft, listed_price: price })
                   }
                 />
               </div>
-            </label>
+            </div>
 
             <div className="grid grid-cols-2 gap-2">
               <label className="block space-y-1">

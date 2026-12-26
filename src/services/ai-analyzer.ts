@@ -12,6 +12,11 @@ import {
 } from '@/lib/dimensions';
 import { GROUP_ITEMS_KEY, GROUP_POST_KEY } from '@/lib/group-items';
 import { CAPTURE_PROVINCE_KEY } from '@/lib/location';
+import {
+  buildStrategyPromptBlock,
+  type CaptionStyle,
+  type PricingScenario,
+} from '@/lib/posting-strategy';
 import { createGeminiClient } from '@/lib/gemini';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import {
@@ -291,16 +296,27 @@ function buildCatalogPrompt(schemas: CategorySchema[]): string {
   return JSON.stringify(catalog);
 }
 
+export interface StrategyPromptOptions {
+  pricingScenario?: PricingScenario;
+  captionStyle?: CaptionStyle;
+}
+
 export async function analyzeProductImagesWithSchema(
   images: ImageInput[],
-  enableWebSearch = false
+  enableWebSearch = false,
+  strategy?: StrategyPromptOptions
 ): Promise<AnalysisWithSchema> {
   const schemas = await loadSchemaCatalog();
+  const strategyBlock = buildStrategyPromptBlock(
+    strategy?.pricingScenario ?? 'standard',
+    strategy?.captionStyle ?? 'standard'
+  );
   const prompt = [
     'Bạn là chuyên gia định giá & phân tích đồ cũ (2nd) tại thị trường Việt Nam.',
     enableWebSearch
       ? 'Hãy dùng Google Search để xác thực đúng tên model, thông số kỹ thuật chính hãng mới nhất và giá đồ cũ hiện tại tại Việt Nam.'
       : '',
+    strategyBlock,
     'Phân tích toàn bộ ảnh sản phẩm được gửi kèm và trả về DUY NHẤT một JSON hợp lệ bằng tiếng Việt UTF-8 trực tiếp (không markdown, không dùng mã \\uXXXX).',
     `Danh mục chuẩn hiện có: ${buildCatalogPrompt(schemas)}`,
     'Quy tắc bắt buộc:',
@@ -368,14 +384,20 @@ export interface ExistingDraftContext {
 export async function parseNaturalLanguageProduct(
   rawInput: string,
   sellerId?: string,
-  existingDraft?: ExistingDraftContext | null
+  existingDraft?: ExistingDraftContext | null,
+  strategy?: StrategyPromptOptions
 ): Promise<AnalysisWithSchema> {
   const schemas = await loadSchemaCatalog();
   const hasExisting = Boolean(existingDraft && (existingDraft.title || existingDraft.ai_caption));
+  const strategyBlock = buildStrategyPromptBlock(
+    strategy?.pricingScenario ?? 'standard',
+    strategy?.captionStyle ?? 'standard'
+  );
   const prompt = [
     hasExisting
       ? 'Bạn là trợ lý CẬP NHẬT BỔ SUNG thông tin sản phẩm đồ cũ dựa trên dữ liệu AI đã phân tích sẵn.'
       : 'Bạn là trợ lý chuyển đổi mô tả bán đồ cũ bằng ngôn ngữ tự nhiên tiếng Việt thành dữ liệu có cấu trúc.',
+    strategyBlock,
     'Trả về DUY NHẤT một JSON hợp lệ (không markdown).',
     `Danh mục chuẩn hiện có: ${buildCatalogPrompt(schemas)}`,
     hasExisting

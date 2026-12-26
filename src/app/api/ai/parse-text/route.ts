@@ -5,6 +5,12 @@ import { parseNaturalLanguageProduct } from '@/services/ai-analyzer';
 
 const bodySchema = z.object({
   text: z.string().trim().min(4, 'Vui lòng nhập mô tả ít nhất 4 ký tự.').max(1500),
+  pricingScenario: z
+    .enum(['clearance', 'quick_pass', 'standard', 'collectible'])
+    .optional(),
+  captionStyle: z
+    .enum(['concise', 'standard', 'detailed', 'storytelling'])
+    .optional(),
   existing: z
     .object({
       category_slug: z.string().nullable().optional(),
@@ -42,7 +48,11 @@ export async function POST(request: Request) {
     const { analysis, definitions } = await parseNaturalLanguageProduct(
       parsed.data.text,
       user.id,
-      parsed.data.existing ?? null
+      parsed.data.existing ?? null,
+      {
+        pricingScenario: parsed.data.pricingScenario,
+        captionStyle: parsed.data.captionStyle,
+      }
     );
     return NextResponse.json({ ok: true, analysis, definitions });
   } catch (err) {
