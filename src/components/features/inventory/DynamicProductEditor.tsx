@@ -7,6 +7,7 @@ import { APP_CONFIG } from '@/config/app.config';
 import { compressImageToWebP } from '@/lib/image-compressor';
 import { buildSharePayload } from '@/lib/links';
 import { downloadAllWatermarkedImages } from '@/lib/auto-card';
+import { getProductProvince, getSavedProvince } from '@/lib/location';
 import { openPrintablePriceTag } from '@/lib/print-tag';
 import { useIncludeLinkSetting } from '@/hooks/useIncludeLinkSetting';
 import { useWatermarkSetting } from '@/hooks/useWatermarkSetting';
@@ -158,9 +159,12 @@ export function DynamicProductEditor({
       attributeLabels[d.key] = d.label;
     });
 
+    const province = getProductProvince(product.attributes) ?? getSavedProvince();
+
     const payload = buildSharePayload(product, window.location.origin, username, {
       includeLink: includeLinkOnCopy,
       attributeLabels,
+      province,
     });
     await navigator.clipboard.writeText(payload);
 
@@ -174,6 +178,7 @@ export function DynamicProductEditor({
         listedPrice: product.listed_price,
         shopName: shopName ?? (username ? `@${username}` : APP_CONFIG.name),
         watermarkLink: watermarkUrl,
+        locationProvince: province,
         watermark: watermarkConfig,
       });
     }

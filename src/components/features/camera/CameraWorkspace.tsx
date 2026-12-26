@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { LogIn, X } from 'lucide-react';
@@ -8,6 +8,7 @@ import { APP_CONFIG } from '@/config/app.config';
 import { PLANS, type PlanId } from '@/config/plans.config';
 import { ActionButton, InfoTrigger, StatusPill } from '@/components/ui';
 import { useWebSearchSetting } from '@/hooks/useWebSearchSetting';
+import { CAPTURE_PROVINCE_KEY, detectCurrentProvince, getSavedProvince } from '@/lib/location';
 import { SettingsMenuButton } from '@/components/features/settings/SettingsMenuButton';
 import type { AttributeDefinition } from '@/schemas/category.schema';
 import type { ProductAnalysisResult } from '@/schemas/product.schema';
@@ -78,6 +79,19 @@ export function CameraWorkspace({
   const [definitions, setDefinitions] = useState<AttributeDefinition[]>([]);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
+  const [captureProvince, setCaptureProvince] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const cached = getSavedProvince();
+    if (cached) setCaptureProvince(cached);
+    void detectCurrentProvince().then((prov) => {
+      if (!cancelled && prov) setCaptureProvince(prov);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   function startResize(e: React.PointerEvent<HTMLButtonElement>) {
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -175,8 +189,20 @@ export function CameraWorkspace({
     setErrorMessage(null);
 
     try {
+      const resolvedProvince = captureProvince ?? (await detectCurrentProvince());
+      const payloadDraft: LocalDraft = resolvedProvince
+        ? {
+            ...draft,
+            attributes: {
+              ...draft.attributes,
+              [CAPTURE_PROVINCE_KEY]:
+                draft.attributes[CAPTURE_PROVINCE_KEY] ?? resolvedProvince,
+            },
+          }
+        : draft;
+
       const fd = new FormData();
-      fd.append('payload', JSON.stringify(draft));
+      fd.append('payload', JSON.stringify(payloadDraft));
       pendingFiles.forEach((f) => fd.append('images', f));
 
       const res = await fetch('/api/products/publish', { method: 'POST', body: fd });

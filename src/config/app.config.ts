@@ -8,7 +8,7 @@ export const APP_CONFIG = {
     defaultEnableWebSearch: true,
     maxAnalyzeOutputTokens: 1024,
     maxReplyOutputTokens: 256,
-    maxPriceResearchOutputTokens: 640,
+    maxPriceResearchOutputTokens: 1536,
     maxStrategyOutputTokens: 768,
   },
   tax: {

@@ -1,3 +1,5 @@
+import { CAPTURE_PROVINCE_KEY, getProductProvince } from './location';
+
 export interface ShareableProduct {
   id: string;
   title: string | null;
@@ -28,20 +30,28 @@ export function buildSharePayload(
   options?: {
     includeLink?: boolean;
     attributeLabels?: Record<string, string>;
+    province?: string | null;
   }
 ): string {
   const title = product.title ?? 'Đồ 2nd chất lượng';
   const price = formatVnd(product.listed_price);
   const condition = product.condition_percent ? ` · Độ mới ${product.condition_percent}%` : '';
+  const province = getProductProvince(product.attributes) ?? options?.province?.trim() ?? null;
 
   const lines: string[] = [`${title} — ${price}${condition}`];
+
+  if (province) {
+    lines.push(`📍 Khu vực: ${province}`);
+  }
 
   if (product.ai_caption?.trim()) {
     lines.push('', product.ai_caption.trim());
   }
 
-  const attrEntries = Object.entries(product.attributes ?? {}).filter(([, val]) =>
-    Array.isArray(val) ? val.length > 0 : String(val ?? '').trim().length > 0
+  const attrEntries = Object.entries(product.attributes ?? {}).filter(
+    ([key, val]) =>
+      key !== CAPTURE_PROVINCE_KEY &&
+      (Array.isArray(val) ? val.length > 0 : String(val ?? '').trim().length > 0)
   );
 
   if (attrEntries.length > 0) {

@@ -12,6 +12,7 @@ interface AutoCardInput {
   listedPrice: number | null;
   shopName?: string;
   watermarkLink?: string;
+  locationProvince?: string | null;
   fileName?: string;
   watermark?: Partial<WatermarkConfig>;
 }
@@ -226,6 +227,7 @@ export async function downloadAutoCardImage({
   listedPrice,
   shopName,
   watermarkLink,
+  locationProvince,
   fileName,
   watermark,
 }: AutoCardInput): Promise<void> {
@@ -256,6 +258,8 @@ export async function downloadAutoCardImage({
       : '2handnet.shop';
     const customLabel = config.customText.trim();
     const shopLabel = customLabel || shopName?.trim().slice(0, 28) || '';
+    const provinceLabel = locationProvince?.trim() || '';
+    const linkWithLocation = [cleanLink, provinceLabel].filter(Boolean).join(' · ');
 
     const metaParts = [
       listedPrice !== null ? formatVnd(listedPrice) : null,
@@ -268,14 +272,23 @@ export async function downloadAutoCardImage({
         ctx,
         canvas.width,
         canvas.height,
-        shopLabel || cleanLink,
-        shopLabel ? cleanLink : '',
+        shopLabel || linkWithLocation,
+        shopLabel ? linkWithLocation : '',
         metaText,
         config
       );
     } else if (config.style === 'diagonal-blend') {
-      const tileText = customLabel || [shopLabel, cleanLink].filter(Boolean).join(' · ');
-      drawDiagonalBlendWatermark(ctx, canvas.width, canvas.height, tileText, metaText, config);
+      const tileText =
+        customLabel || [shopLabel, provinceLabel || cleanLink].filter(Boolean).join(' · ');
+      const diagonalMeta = [metaText, provinceLabel].filter(Boolean).join(' · ');
+      drawDiagonalBlendWatermark(
+        ctx,
+        canvas.width,
+        canvas.height,
+        tileText,
+        diagonalMeta,
+        config
+      );
     } else if (config.style === 'minimal-bar') {
       drawMinimalBarWatermark(
         ctx,
@@ -283,7 +296,7 @@ export async function downloadAutoCardImage({
         canvas.height,
         title,
         shopLabel,
-        cleanLink,
+        linkWithLocation,
         metaText,
         config
       );

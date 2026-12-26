@@ -256,9 +256,9 @@ export function PriceTrendMiniChart({
           {data && data.top_sources.length > 0 && (
             <div className="space-y-1.5">
               <p className="text-[var(--text-xs)] font-semibold text-[var(--text-secondary)]">
-                Bài đăng tham khảo (Facebook · Shopee · Instagram · Threads)
+                Nguồn tham khảo ({data.top_sources.length}) · Facebook · Threads · Instagram · Mercari · Yahoo
               </p>
-              <div className="space-y-1.5">
+              <div className="max-h-[36dvh] space-y-1.5 overflow-y-auto pr-1">
                 {data.top_sources.map((src, i) => (
                   <div
                     key={`${src.platform}-${i}`}

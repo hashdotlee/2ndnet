@@ -34,10 +34,12 @@ export async function researchMarketPrice(input: {
     .trim();
 
   const prompt = [
-    `Tìm giá bán đồ cũ (2nd) tại Việt Nam cho "${keyword}" (độ mới ~${input.conditionPercent ?? 90}%) trên các trang facebook.com, shopee.vn, instagram.com, threads.net.`,
+    `Tìm giá bán đồ cũ (2nd) cho "${keyword}" (độ mới ~${input.conditionPercent ?? 90}%) CHỈ từ các nguồn: facebook.com, threads.net, instagram.com, và thêm jp.mercari.com, auctions.yahoo.co.jp nếu có.`,
+    'TUYỆT ĐỐI KHÔNG lấy nguồn từ Shopee (shopee.vn), Lazada, Tiki hay sàn TMĐT khác.',
+    'Nếu nguồn từ Mercari hoặc Yahoo Auctions (Nhật), hãy quy đổi giá sang VNĐ.',
     'Chỉ trả về DUY NHẤT 1 JSON hợp lệ (không giải thích thừa):',
-    '{"suggested_price": 0, "price_history": [{"label": "T9", "price": 0}, {"label": "T10", "price": 0}, {"label": "T11", "price": 0}, {"label": "Hiện tại", "price": 0}], "top_sources": [{"platform": "Shopee|Facebook|Instagram|Threads", "title": "...", "price": 0, "url": "https://..."}]}',
-    'Yêu cầu: price_history gồm 4 mốc thời gian gần nhất (VNĐ), top_sources tối đa 3 bài/sản phẩm tiêu biểu nhất.',
+    '{"suggested_price": 0, "price_history": [{"label": "T9", "price": 0}, {"label": "T10", "price": 0}, {"label": "T11", "price": 0}, {"label": "Hiện tại", "price": 0}], "top_sources": [{"platform": "Facebook|Threads|Instagram|Mercari|Yahoo Auctions", "title": "...", "price": 0, "url": "https://..."}]}',
+    'Yêu cầu: price_history gồm 4 mốc thời gian gần nhất (VNĐ); top_sources gồm từ 5 đến 10 nguồn tham khảo tốt nhất, sát với sản phẩm nhất.',
   ].join('\n');
 
   const ai = createGeminiClient();
@@ -55,5 +57,17 @@ export async function researchMarketPrice(input: {
     throw new Error('Không tìm thấy dữ liệu giá thị trường.');
   }
 
-  return marketPriceResultSchema.parse(safeParseAiJson(rawText));
+  const parsed = marketPriceResultSchema.parse(safeParseAiJson(rawText));
+  const filteredSources = parsed.top_sources
+    .filter((src) => {
+      const p = src.platform.toLowerCase();
+      const u = (src.url ?? '').toLowerCase();
+      return !p.includes('shopee') && !u.includes('shopee.');
+    })
+    .slice(0, 10);
+
+  return {
+    ...parsed,
+    top_sources: filteredSources,
+  };
 }
