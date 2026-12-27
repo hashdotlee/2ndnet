@@ -19,6 +19,7 @@ import {
 } from '@/services/finance';
 import { DailyRevenueChart } from './DailyRevenueChart';
 import { SalesStrategyCard } from './SalesStrategyCard';
+import { BreakEvenDiscountCard } from './BreakEvenDiscountCard';
 import { SettingsMenuButton } from '@/components/features/settings/SettingsMenuButton';
 
 interface FinanceDashboardProps {
@@ -134,6 +135,8 @@ export function FinanceDashboard({
         />
 
         <SalesStrategyCard canUseStrategy={PLANS[planId].salesStrategy} />
+
+        <BreakEvenDiscountCard />
 
         <div className="space-y-2 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
           <div className="flex items-center justify-between text-[var(--text-sm)]">
