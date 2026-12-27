@@ -1,24 +1,26 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { Camera, ImagePlus, RefreshCw, Ruler, Send, X } from 'lucide-react';
+import { Camera, ImagePlus, Layers, RefreshCw, Ruler, Send, Zap, X } from 'lucide-react';
 import { UI_CONFIG } from '@/config/ui.config';
 import { useCameraCapture } from '@/hooks/useCameraCapture';
+import { compressImageToWebP } from '@/lib/image-compressor';
 import { ActionButton } from '@/components/ui';
 
 interface LocketCameraProps {
   onAnalyze: (files: File[]) => void;
-  analyzing?: boolean;
   disabled?: boolean;
 }
 
 export function LocketCamera({
   onAnalyze,
-  analyzing = false,
   disabled = false,
 }: LocketCameraProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [showScaleTip, setShowScaleTip] = useState(false);
+  // Default ON: 1-tap snap immediately dispatches item to background queue & stays ready for next shot!
+  const [instantSnapMode, setInstantSnapMode] = useState(true);
+  const [flashActive, setFlashActive] = useState(false);
 
   const {
     videoRef,
@@ -27,14 +29,53 @@ export function LocketCamera({
     photos,
     compressing,
     captureFrame,
+    captureSingleBlob,
     appendFiles,
     removePhoto,
+    clearPhotos,
     toggleFacing,
   } = useCameraCapture();
 
-  function handleSend() {
-    if (photos.length === 0 || analyzing || disabled) return;
-    onAnalyze(photos.map((p) => p.file));
+  function triggerShutterFlash() {
+    setFlashActive(true);
+    window.setTimeout(() => setFlashActive(false), 95);
+  }
+
+  async function handleShutterPress() {
+    if (!cameraReady || disabled) return;
+
+    if (instantSnapMode && photos.length === 0) {
+      triggerShutterFlash();
+      const rawBlob = await captureSingleBlob();
+      if (!rawBlob) return;
+      // Compress & dispatch completely in background so camera is immediately free for next item!
+      void compressImageToWebP(rawBlob).then((webpFile) => {
+        onAnalyze([webpFile]);
+      });
+      return;
+    }
+
+    triggerShutterFlash();
+    await captureFrame();
+  }
+
+  function handleSendBatch() {
+    if (photos.length === 0 || disabled) return;
+    const batchFiles = photos.map((p) => p.file);
+    // Clear tray in 0ms so user can immediately shoot the next item!
+    clearPhotos();
+    onAnalyze(batchFiles);
+  }
+
+  async function handleLibraryPick(rawList: File[]) {
+    if (rawList.length === 0 || disabled) return;
+    if (instantSnapMode && photos.length === 0 && rawList.length === 1) {
+      void compressImageToWebP(rawList[0]!).then((webpFile) => {
+        onAnalyze([webpFile]);
+      });
+      return;
+    }
+    await appendFiles(rawList);
   }
 
   return (
@@ -47,6 +88,11 @@ export function LocketCamera({
           className={`h-full w-full object-cover ${cameraReady ? 'opacity-100' : 'opacity-0'}`}
         />
 
+        {/* Crisp 95ms shutter feedback */}
+        {flashActive && (
+          <div className="pointer-events-none absolute inset-0 z-20 bg-white/60 transition-opacity" />
+        )}
+
         {!cameraReady && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-6 text-center">
             <Camera className="h-10 w-10 text-[var(--text-muted)]" />
@@ -56,19 +102,33 @@ export function LocketCamera({
           </div>
         )}
 
-        <button
-          type="button"
-          onClick={() => setShowScaleTip((v) => !v)}
-          aria-label="Mẹo đo kích thước bằng vật chuẩn"
-          className={`absolute top-3 left-3 inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-[12px] font-semibold backdrop-blur-sm transition-colors ${
-            showScaleTip
-              ? 'bg-[var(--accent-primary)] text-white'
-              : 'bg-[var(--bg-overlay)] text-[var(--text-primary)]'
-          }`}
-        >
-          <Ruler className="h-4 w-4" />
-          Đo kích thước
-        </button>
+        <div className="absolute top-3 left-3 flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setInstantSnapMode((v) => !v)}
+            className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-[12px] font-semibold backdrop-blur-sm transition-colors ${
+              instantSnapMode
+                ? 'bg-[var(--accent-primary)] text-white'
+                : 'bg-[var(--bg-overlay)] text-[var(--text-primary)]'
+            }`}
+          >
+            {instantSnapMode ? <Zap className="h-3.5 w-3.5" /> : <Layers className="h-3.5 w-3.5" />}
+            {instantSnapMode ? 'Chụp liên hoàn' : 'Nhiều góc / món'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowScaleTip((v) => !v)}
+            aria-label="Mẹo đo kích thước bằng vật chuẩn"
+            className={`inline-flex h-9 w-9 items-center justify-center rounded-full backdrop-blur-sm transition-colors ${
+              showScaleTip
+                ? 'bg-[var(--accent-primary)] text-white'
+                : 'bg-[var(--bg-overlay)] text-[var(--text-primary)]'
+            }`}
+          >
+            <Ruler className="h-4 w-4" />
+          </button>
+        </div>
 
         {showScaleTip && (
           <div className="absolute top-14 right-3 left-3 z-10 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-black/85 p-2.5 text-[12px] text-white/90 backdrop-blur-md">
@@ -122,7 +182,7 @@ export function LocketCamera({
           className="hidden"
           onChange={(e) => {
             const list = e.target.files ? Array.from(e.target.files) : [];
-            if (list.length > 0) void appendFiles(list);
+            if (list.length > 0) void handleLibraryPick(list);
             e.target.value = '';
           }}
         />
@@ -131,7 +191,7 @@ export function LocketCamera({
           type="button"
           onClick={() => fileInputRef.current?.click()}
           disabled={compressing || photos.length >= UI_CONFIG.camera.maxPhotosPerProduct}
-          aria-label="Chọn hàng loạt ảnh từ thư viện"
+          aria-label="Chọn ảnh từ thư viện"
           className="flex h-14 w-14 justify-self-start items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-white active:scale-95 disabled:opacity-40"
         >
           <ImagePlus className="h-6 w-6" />
@@ -139,22 +199,28 @@ export function LocketCamera({
 
         <button
           type="button"
-          onClick={() => void captureFrame()}
-          disabled={!cameraReady || compressing || photos.length >= UI_CONFIG.camera.maxPhotosPerProduct}
+          onClick={() => void handleShutterPress()}
+          disabled={!cameraReady || (!instantSnapMode && photos.length >= UI_CONFIG.camera.maxPhotosPerProduct) || disabled}
           aria-label="Chụp ảnh"
-          className="flex h-[72px] w-[72px] justify-self-center items-center justify-center rounded-full border-4 border-[var(--text-primary)] p-1 active:scale-95 disabled:opacity-40"
+          className="flex h-[72px] w-[72px] justify-self-center items-center justify-center rounded-full border-4 border-[var(--text-primary)] p-1 active:scale-90 disabled:opacity-40"
         >
           <span className="h-full w-full rounded-full bg-[var(--text-primary)]" />
         </button>
 
-        <ActionButton
-          onClick={handleSend}
-          disabled={photos.length === 0 || analyzing || compressing || disabled}
-          className="justify-self-end rounded-full px-3 text-[clamp(12px,3.2vw,14px)]"
-        >
-          <Send className="h-4 w-4" />
-          {analyzing ? 'Đang chạy' : `Phân tích (${photos.length})`}
-        </ActionButton>
+        {photos.length > 0 ? (
+          <ActionButton
+            onClick={handleSendBatch}
+            disabled={compressing || disabled}
+            className="justify-self-end rounded-full px-3 text-[clamp(12px,3.2vw,14px)]"
+          >
+            <Send className="h-4 w-4" />
+            {`Nhập (${photos.length})`}
+          </ActionButton>
+        ) : (
+          <div className="justify-self-end pr-1 text-right text-[11px] text-[var(--text-secondary)]">
+            {instantSnapMode ? 'Bấm chụp = Nhập ngay' : 'Chụp nhiều góc'}
+          </div>
+        )}
       </div>
     </div>
   );

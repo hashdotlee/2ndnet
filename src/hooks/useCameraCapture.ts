@@ -84,20 +84,25 @@ export function useCameraCapture() {
     }
   }, [photos.length]);
 
-  const captureFrame = useCallback(async () => {
+  const captureSingleBlob = useCallback(async (): Promise<Blob | null> => {
     const video = videoRef.current;
-    if (!video || !cameraReady || photos.length >= UI_CONFIG.camera.maxPhotosPerProduct) return;
+    if (!video || !cameraReady) return null;
 
     const canvas = document.createElement('canvas');
     canvas.width = video.videoWidth || 1080;
     canvas.height = video.videoHeight || 1080;
     const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    if (!ctx) return null;
 
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92));
+    return new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92));
+  }, [cameraReady]);
+
+  const captureFrame = useCallback(async () => {
+    if (photos.length >= UI_CONFIG.camera.maxPhotosPerProduct) return;
+    const blob = await captureSingleBlob();
     if (blob) await appendFiles([blob]);
-  }, [appendFiles, cameraReady, photos.length]);
+  }, [appendFiles, captureSingleBlob, photos.length]);
 
   const removePhoto = useCallback((id: string) => {
     setPhotos((prev) => {
@@ -125,6 +130,7 @@ export function useCameraCapture() {
     photos,
     compressing,
     captureFrame,
+    captureSingleBlob,
     appendFiles,
     removePhoto,
     clearPhotos,
