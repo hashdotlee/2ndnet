@@ -63,7 +63,7 @@ export function BottomNav({ isAuthenticated }: BottomNavProps) {
                     window.dispatchEvent(new Event('2handnet-toggle-home-view'));
                     setExpanded(false);
                   }}
-                  className="inline-flex h-11 items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/95 px-4 text-[13px] font-semibold text-white shadow-lg backdrop-blur-md transition-transform active:scale-95"
+                  className="inline-flex h-11 items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 text-[13px] font-semibold text-[var(--text-primary)] shadow-lg backdrop-blur-md transition-transform active:scale-95"
                 >
                   <FolderKanban className="h-4 w-4 text-[var(--accent-primary)]" />
                   <span>Đổi view (List / Thư mục)</span>
@@ -73,7 +73,7 @@ export function BottomNav({ isAuthenticated }: BottomNavProps) {
                   href="/"
                   prefetch
                   onClick={() => setExpanded(false)}
-                  className="inline-flex h-11 items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/95 px-4 text-[13px] font-semibold text-white shadow-lg backdrop-blur-md transition-transform active:scale-95"
+                  className="inline-flex h-11 items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 text-[13px] font-semibold text-[var(--text-primary)] shadow-lg backdrop-blur-md transition-transform active:scale-95"
                 >
                   <FolderKanban className="h-4 w-4 text-[var(--accent-primary)]" />
                   <span>Gian hàng</span>
@@ -87,7 +87,7 @@ export function BottomNav({ isAuthenticated }: BottomNavProps) {
                 className={`inline-flex h-11 items-center gap-2 rounded-full border px-4 text-[13px] font-semibold shadow-lg backdrop-blur-md transition-transform active:scale-95 ${
                   isChat
                     ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-white'
-                    : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)]/95 text-white'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
                 }`}
               >
                 <MessageSquareText
@@ -103,7 +103,7 @@ export function BottomNav({ isAuthenticated }: BottomNavProps) {
                 className={`inline-flex h-11 items-center gap-2 rounded-full border px-4 text-[13px] font-semibold shadow-lg backdrop-blur-md transition-transform active:scale-95 ${
                   isDashboard
                     ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-white'
-                    : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)]/95 text-white'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
                 }`}
               >
                 <BarChart3
@@ -120,10 +120,10 @@ export function BottomNav({ isAuthenticated }: BottomNavProps) {
               onClick={() => setExpanded((v) => !v)}
               aria-expanded={expanded}
               aria-label={expanded ? 'Thu gọn menu chức năng' : 'Mở menu chức năng'}
-              className={`flex h-12 w-12 items-center justify-center rounded-full border shadow-[0_6px_20px_rgba(0,0,0,0.45)] backdrop-blur-md transition-all active:scale-90 ${
+              className={`flex h-12 w-12 items-center justify-center rounded-full border shadow-[0_6px_20px_rgba(0,0,0,0.18)] backdrop-blur-md transition-all active:scale-90 ${
                 expanded
                   ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-white'
-                  : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)]/90 text-white'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
               }`}
             >
               {expanded ? (

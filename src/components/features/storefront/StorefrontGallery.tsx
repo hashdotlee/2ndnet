@@ -77,13 +77,11 @@ export function StorefrontGallery({
       style={themeStyle}
       className="relative mx-auto min-h-[100dvh] w-full max-w-[1080px] text-[var(--text-primary)]"
     >
-      {seller.banner_url && (
-        <ShopThemeBackdrop
-          initialAccentColor={seller.accent_color}
-          initialBannerUrl={seller.banner_url}
-          listenGlobalUpdates={false}
-        />
-      )}
+      <ShopThemeBackdrop
+        initialAccentColor={seller.accent_color}
+        initialBannerUrl={seller.banner_url}
+        listenGlobalUpdates={false}
+      />
       <div className="relative z-10">
       <Link
         href="/login"
