@@ -3,6 +3,7 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { inngest } from '@/lib/inngest';
 import { invalidateSellerStorefrontCache } from '@/lib/cache-tags';
 import { uploadPublicObject } from '@/lib/storage';
+import { upstashDel } from '@/lib/upstash';
 import { validateUploadedImageBuffer } from '@/lib/upload-validator';
 import { UI_CONFIG } from '@/config/ui.config';
 import type { ProductImage } from '@/schemas/product.schema';
@@ -74,7 +75,10 @@ export async function POST(
     return NextResponse.json({ ok: false, message: updateError.message }, { status: 500 });
   }
 
-  await invalidateSellerStorefrontCache(supabase, user.id);
+  await Promise.all([
+    upstashDel(`cache:v1:product_detail:${user.id}:${id}`),
+    invalidateSellerStorefrontCache(supabase, user.id),
+  ]);
   await inngest.send({
     name: 'product/analyze.requested',
     data: { productId: id, sellerId: user.id },

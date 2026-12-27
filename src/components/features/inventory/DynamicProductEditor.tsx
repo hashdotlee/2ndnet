@@ -10,6 +10,13 @@ import { downloadAllWatermarkedImages } from '@/lib/auto-card';
 import { getProductProvince, getSavedProvince } from '@/lib/location';
 import { formatDimensionNumbers, getProductDimensions } from '@/lib/dimensions';
 import { extractPublicVietnameseSpecs } from '@/lib/public-specs';
+import {
+  evictCachedProductDetail,
+  fetchAndCacheProductDetail,
+  getCachedProductDetail,
+  isProductCacheStale,
+  setCachedProductDetail,
+} from '@/lib/client-product-cache';
 import { GROUP_ITEMS_KEY, isGroupPost, parseGroupItems, serializeGroupItems } from '@/lib/group-items';
 import { GroupItemsEditor } from '@/components/features/camera/GroupItemsEditor';
 import { DimensionEditorFields } from './DimensionEditorFields';
@@ -75,20 +82,27 @@ export function DynamicProductEditor({
       setProduct(null);
       return;
     }
-    let cancelled = false;
-    async function load() {
-      const res = await fetch(`/api/products/${productId}`);
-      const json = (await res.json()) as {
-        ok: boolean;
-        product?: EditableProduct;
-        schema?: { attribute_definitions?: AttributeDefinition[] } | null;
-      };
-      if (!cancelled && json.ok && json.product) {
-        setProduct(json.product);
-        setDefinitions(json.schema?.attribute_definitions ?? []);
+
+    // 1. Instant 0ms render from Client Memory Cache if already viewed/prefetched!
+    const cached = getCachedProductDetail<EditableProduct>(productId);
+    if (cached) {
+      setProduct(cached.product);
+      setDefinitions(cached.definitions);
+      if (!isProductCacheStale(cached)) {
+        return;
       }
+    } else {
+      setProduct(null);
     }
-    void load();
+
+    // 2. Fetch (or silently revalidate in background if stale)
+    let cancelled = false;
+    void fetchAndCacheProductDetail<EditableProduct>(productId).then((fresh) => {
+      if (!cancelled && fresh) {
+        setProduct(fresh.product);
+        setDefinitions(fresh.definitions);
+      }
+    });
     return () => {
       cancelled = true;
     };
@@ -132,6 +146,7 @@ export function DynamicProductEditor({
       });
       const json = (await res.json()) as { ok: boolean; product?: EditableProduct };
       if (json.ok && json.product) {
+        setCachedProductDetail(product.id, json.product, definitions);
         onSaved(json.product);
         onClose();
       }
@@ -149,6 +164,7 @@ export function DynamicProductEditor({
       fd.append('images', compressed);
       if (activeShotId) fd.append('shotId', activeShotId);
       await fetch(`/api/products/${product.id}/append-photos`, { method: 'POST', body: fd });
+      evictCachedProductDetail(product.id);
       onClose();
     } finally {
       setAppending(false);
@@ -167,6 +183,7 @@ export function DynamicProductEditor({
       const res = await fetch(`/api/products/${product.id}`, { method: 'DELETE' });
       const json = (await res.json()) as { ok: boolean };
       if (json.ok) {
+        evictCachedProductDetail(product.id);
         onDeleted(product.id);
         onClose();
       }

@@ -18,6 +18,10 @@ import {
   type SlideshowImage,
 } from '@/components/ui';
 import { ProductGridCard } from '@/components/ui/ProductGridCard';
+import {
+  evictCachedProductDetail,
+  prefetchProductDetail,
+} from '@/lib/client-product-cache';
 import { useQueueRealtime } from '@/hooks/useQueueRealtime';
 import { QueueNotificationToast } from '@/components/features/camera/QueueNotificationToast';
 import { SettingsMenuButton } from '@/components/features/settings/SettingsMenuButton';
@@ -157,6 +161,7 @@ export function SellerHomeFeed({
   useEffect(() => {
     if (!latestReady) return;
     let cancelled = false;
+    evictCachedProductDetail(latestReady.productId);
     void fetch(`/api/products/${latestReady.productId}`)
       .then((r) => r.json())
       .then((json: { ok?: boolean; product?: HomeProductCard }) => {
@@ -377,6 +382,7 @@ export function SellerHomeFeed({
                   status={resolveCardStatus(item)}
                   images={item.images}
                   onSelect={handleSelectCard}
+                  onPrefetch={prefetchProductDetail}
                 />
               ))}
             </div>

@@ -15,6 +15,7 @@ interface ProductGridCardProps {
   status: 'in_vault' | 'queued' | 'processing' | 'failed' | 'available' | 'reserved' | 'sold';
   images: CardImage[];
   onSelect: (id: string) => void;
+  onPrefetch?: (id: string) => void;
 }
 
 export const ProductGridCard = memo(function ProductGridCard({
@@ -26,6 +27,7 @@ export const ProductGridCard = memo(function ProductGridCard({
   status,
   images,
   onSelect,
+  onPrefetch,
 }: ProductGridCardProps) {
   const [hovered, setHovered] = useState(false);
 
@@ -38,9 +40,15 @@ export const ProductGridCard = memo(function ProductGridCard({
   return (
     <article
       onClick={() => onSelect(id)}
-      onMouseEnter={() => setHovered(true)}
+      onMouseEnter={() => {
+        setHovered(true);
+        onPrefetch?.(id);
+      }}
       onMouseLeave={() => setHovered(false)}
-      onTouchStart={() => setHovered(true)}
+      onTouchStart={() => {
+        setHovered(true);
+        onPrefetch?.(id);
+      }}
       onTouchEnd={() => setHovered(false)}
       style={{ contentVisibility: 'auto', containIntrinsicSize: '200px 270px' }}
       className="relative aspect-[3/4] cursor-pointer overflow-hidden rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]"

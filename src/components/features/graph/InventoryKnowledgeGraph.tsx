@@ -38,6 +38,11 @@ import { GROUP_ITEMS_KEY, GROUP_POST_KEY } from '@/lib/group-items';
 import { CAPTURE_PROVINCE_KEY, getProductProvince, getSavedProvince } from '@/lib/location';
 import { buildSharePayload, formatVnd } from '@/lib/links';
 import { extractPublicVietnameseSpecs } from '@/lib/public-specs';
+import {
+  fetchAndCacheProductDetail,
+  getCachedProductDetail,
+  isProductCacheStale,
+} from '@/lib/client-product-cache';
 import type { AttributeDefinition } from '@/schemas/category.schema';
 import {
   computeInventoryStats,
@@ -87,29 +92,35 @@ export function InventoryKnowledgeGraph() {
       setCopiedShare(false);
       return;
     }
+
+    const cached = getCachedProductDetail<{
+      images?: Array<{ id: string; url: string }>;
+      ai_caption?: string | null;
+    }>(selectedItem.id);
+    if (cached) {
+      setDetailImages(cached.product.images ?? []);
+      setDetailCaption(cached.product.ai_caption ?? null);
+      setDetailDefinitions(cached.definitions);
+      setLoadingDetailImages(false);
+      if (!isProductCacheStale(cached)) return;
+    } else {
+      setLoadingDetailImages(true);
+    }
+
     let cancelled = false;
-    setLoadingDetailImages(true);
-    void fetch(`/api/products/${selectedItem.id}`)
-      .then((r) => r.json())
-      .then(
-        (json: {
-          ok?: boolean;
-          product?: { images?: Array<{ id: string; url: string }>; ai_caption?: string | null };
-          schema?: { attribute_definitions?: AttributeDefinition[] } | null;
-        }) => {
-          if (!cancelled && json.ok) {
-            if (Array.isArray(json.product?.images)) {
-              setDetailImages(json.product.images);
-            }
-            setDetailCaption(json.product?.ai_caption ?? null);
-            setDetailDefinitions(json.schema?.attribute_definitions ?? []);
-          }
+    void fetchAndCacheProductDetail<{
+      images?: Array<{ id: string; url: string }>;
+      ai_caption?: string | null;
+    }>(selectedItem.id).then((fresh) => {
+      if (!cancelled) {
+        if (fresh) {
+          setDetailImages(fresh.product.images ?? []);
+          setDetailCaption(fresh.product.ai_caption ?? null);
+          setDetailDefinitions(fresh.definitions);
         }
-      )
-      .catch(() => undefined)
-      .finally(() => {
-        if (!cancelled) setLoadingDetailImages(false);
-      });
+        setLoadingDetailImages(false);
+      }
+    });
     return () => {
       cancelled = true;
     };

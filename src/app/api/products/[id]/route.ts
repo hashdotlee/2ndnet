@@ -1,9 +1,15 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
-import { invalidateSellerStorefrontCache } from '@/lib/cache-tags';
+import { invalidateSellerStorefrontCache, SCHEMA_UPSTASH_KEY } from '@/lib/cache-tags';
 import { deletePublicObjects } from '@/lib/storage';
+import { upstashDel, upstashGetJson, upstashSetJson } from '@/lib/upstash';
+import type { CategorySchema } from '@/schemas/category.schema';
 import { productAttributeValueSchema, saleStatusSchema } from '@/schemas/product.schema';
+
+function getProductDetailCacheKey(sellerId: string, productId: string): string {
+  return `cache:v1:product_detail:${sellerId}:${productId}`;
+}
 
 const updateProductSchema = z.object({
   title: z.string().min(1).max(160).optional(),
@@ -34,6 +40,14 @@ export async function GET(
     return NextResponse.json({ ok: false, message: 'Vui lòng đăng nhập.' }, { status: 401 });
   }
 
+  const cacheKey = getProductDetailCacheKey(user.id, id);
+  const cached = await upstashGetJson<{ product: Record<string, unknown>; schema: unknown }>(
+    cacheKey
+  );
+  if (cached) {
+    return NextResponse.json({ ok: true, product: cached.product, schema: cached.schema });
+  }
+
   const { data: product, error } = await supabase
     .from('products')
     .select('*')
@@ -46,9 +60,23 @@ export async function GET(
   }
 
   const categorySlug = (product as { category_slug?: string | null }).category_slug;
-  const { data: schema } = categorySlug
-    ? await supabase.from('category_schemas').select('*').eq('slug', categorySlug).single()
-    : { data: null };
+  let schema: CategorySchema | null = null;
+  if (categorySlug) {
+    const cachedSchemas = await upstashGetJson<CategorySchema[]>(SCHEMA_UPSTASH_KEY);
+    schema = cachedSchemas?.find((s) => s.slug === categorySlug) ?? null;
+    if (!schema) {
+      const { data: dbSchema } = await supabase
+        .from('category_schemas')
+        .select('*')
+        .eq('slug', categorySlug)
+        .maybeSingle();
+      schema = (dbSchema as CategorySchema | null) ?? null;
+    }
+  }
+
+  if ((product as { queue_status?: string }).queue_status === 'ready') {
+    await upstashSetJson(cacheKey, { product, schema }, 600);
+  }
 
   return NextResponse.json({ ok: true, product, schema });
 }
@@ -107,7 +135,10 @@ export async function PATCH(
     return NextResponse.json({ ok: false, message: error?.message ?? 'Cập nhật thất bại.' }, { status: 500 });
   }
 
-  await invalidateSellerStorefrontCache(supabase, user.id);
+  await Promise.all([
+    upstashDel(getProductDetailCacheKey(user.id, id)),
+    invalidateSellerStorefrontCache(supabase, user.id),
+  ]);
   return NextResponse.json({ ok: true, product: data });
 }
 
@@ -157,6 +188,9 @@ export async function DELETE(
     return NextResponse.json({ ok: false, message: error.message }, { status: 500 });
   }
 
-  await invalidateSellerStorefrontCache(supabase, user.id);
+  await Promise.all([
+    upstashDel(getProductDetailCacheKey(user.id, id)),
+    invalidateSellerStorefrontCache(supabase, user.id),
+  ]);
   return NextResponse.json({ ok: true, deletedId: id });
 }
