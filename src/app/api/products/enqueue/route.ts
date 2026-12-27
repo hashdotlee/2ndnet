@@ -1,15 +1,19 @@
 import { after, NextResponse } from 'next/server';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { inngest } from '@/lib/inngest';
+import { isUpstashConfigured } from '@/config/env';
 import { CAPTURE_PROVINCE_KEY } from '@/lib/location';
 import type { CaptionStyle, PricingScenario } from '@/lib/posting-strategy';
 import { checkDailyAiQuota } from '@/lib/rate-limit';
-import { uploadPublicObject } from '@/lib/storage';
+import { upstashSetJson } from '@/lib/upstash';
 import { validateUploadedImageBuffer } from '@/lib/upload-validator';
 import {
   executeQueuedProductAnalysis,
+  getStagedUploadRedisKey,
   markQueuedProductFailed,
+  uploadStagedMediaToR2,
   type QueuedAnalysisOptions,
+  type StagedMediaPayload,
 } from '@/inngest/functions/analyze-product';
 import { checkMonthlyPostQuota, getEffectiveUserPlan } from '@/services/plans';
 import { UI_CONFIG } from '@/config/ui.config';
@@ -81,47 +85,44 @@ export async function POST(request: Request) {
         : 'standard';
     const captureProvince = String(formData.get('captureProvince') ?? '').trim();
 
+    // Validate buffers in memory (<1ms) — NO synchronous R2 network wait!
     const productId = crypto.randomUUID();
     const thumbEntry = formData.get('thumbnail');
-    let thumbPublicUrl: string | null = null;
+    let stagedThumb: StagedMediaPayload['thumb'] = null;
+    let instantPreviewImages: Array<{ id: string; path: string; url: string }> = [];
+
     if (thumbEntry instanceof File) {
-      const thumbPath = `${user.id}/${productId}/thumb.webp`;
       const thumbBuf = Buffer.from(await thumbEntry.arrayBuffer());
       const thumbCheck = validateUploadedImageBuffer(thumbBuf, thumbEntry.type);
       if (thumbCheck.ok) {
-        try {
-          thumbPublicUrl = await uploadPublicObject({
-            path: thumbPath,
-            buffer: thumbBuf,
-            contentType: thumbCheck.mimeType,
-            supabaseFallback: supabase,
-          });
-        } catch {
-          thumbPublicUrl = null;
+        const thumbBase64 = thumbBuf.toString('base64');
+        stagedThumb = {
+          path: `${user.id}/${productId}/thumb.webp`,
+          base64: thumbBase64,
+          mimeType: thumbCheck.mimeType,
+        };
+        if (thumbBuf.byteLength <= 45_000) {
+          instantPreviewImages = [
+            {
+              id: 'img_preview',
+              path: stagedThumb.path,
+              url: `data:${thumbCheck.mimeType};base64,${thumbBase64}`,
+            },
+          ];
         }
       }
     }
 
-    const inlineImages: Array<{ base64: string; mimeType: string }> = [];
-    const uploaded = await Promise.all(
+    const stagedFiles = await Promise.all(
       files.map(async (file, idx) => {
-        const path = `${user.id}/${productId}/${idx + 1}.webp`;
         const buffer = Buffer.from(await file.arrayBuffer());
         const check = validateUploadedImageBuffer(buffer, file.type);
         if (!check.ok) throw new Error(check.message);
-        inlineImages.push({ base64: buffer.toString('base64'), mimeType: check.mimeType });
-
-        const url = await uploadPublicObject({
-          path,
-          buffer,
-          contentType: check.mimeType,
-          supabaseFallback: supabase,
-        });
         return {
           id: `img_${idx + 1}`,
-          path,
-          url,
-          ...(idx === 0 && thumbPublicUrl ? { thumb_url: thumbPublicUrl } : {}),
+          path: `${user.id}/${productId}/${idx + 1}.webp`,
+          base64: buffer.toString('base64'),
+          mimeType: check.mimeType,
         };
       })
     );
@@ -141,10 +142,10 @@ export async function POST(request: Request) {
     const baseRow = {
       id: productId,
       seller_id: user.id,
-      title: 'Đang phân tích ảnh...',
+      title: 'Đang xử lý...',
       queue_status: 'queued',
       sale_status: 'available',
-      images: uploaded,
+      images: instantPreviewImages,
       attributes: initialAttributes,
     };
 
@@ -164,6 +165,12 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, message: insertError.message }, { status: 500 });
     }
 
+    const stagedPayload: StagedMediaPayload = {
+      sellerId: user.id,
+      thumb: stagedThumb,
+      files: stagedFiles,
+    };
+
     const analysisOptions: QueuedAnalysisOptions = {
       mode,
       webSearch: enableWebSearch,
@@ -171,21 +178,37 @@ export async function POST(request: Request) {
       captionStyle,
     };
 
-    try {
-      await inngest.send({
-        name: 'product/analyze.requested',
-        data: {
-          productId,
-          sellerId: user.id,
-          ...analysisOptions,
-        },
-      });
-    } catch {
+    // Push BOTH R2 upload + AI analysis into background Queue!
+    if (isUpstashConfigured()) {
+      await upstashSetJson(getStagedUploadRedisKey(productId), stagedPayload, 900);
+      try {
+        await inngest.send({
+          name: 'product/analyze.requested',
+          data: {
+            productId,
+            sellerId: user.id,
+            ...analysisOptions,
+          },
+        });
+      } catch {
+        after(async () => {
+          try {
+            const inlineImgs = await uploadStagedMediaToR2(productId, stagedPayload);
+            await executeQueuedProductAnalysis(productId, analysisOptions, inlineImgs);
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : 'Lỗi tải ảnh R2 / phân tích AI.';
+            await markQueuedProductFailed(productId, msg);
+          }
+        });
+      }
+    } else {
+      // Zero-wait background execution via Next.js after() when Upstash staging isn't configured locally
       after(async () => {
         try {
-          await executeQueuedProductAnalysis(productId, analysisOptions, inlineImages);
+          const inlineImgs = await uploadStagedMediaToR2(productId, stagedPayload);
+          await executeQueuedProductAnalysis(productId, analysisOptions, inlineImgs);
         } catch (err) {
-          const msg = err instanceof Error ? err.message : 'Lỗi phân tích AI.';
+          const msg = err instanceof Error ? err.message : 'Lỗi tải ảnh R2 / phân tích AI.';
           await markQueuedProductFailed(productId, msg);
         }
       });

@@ -1,10 +1,17 @@
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { isUpstashConfigured } from '@/config/env';
 import { inngest } from '@/lib/inngest';
 import { invalidateSellerStorefrontCache } from '@/lib/cache-tags';
-import { uploadPublicObject } from '@/lib/storage';
-import { upstashDel } from '@/lib/upstash';
+import { upstashDel, upstashSetJson } from '@/lib/upstash';
 import { validateUploadedImageBuffer } from '@/lib/upload-validator';
+import {
+  executeQueuedProductAnalysis,
+  getStagedUploadRedisKey,
+  markQueuedProductFailed,
+  uploadStagedMediaToR2,
+  type StagedMediaPayload,
+} from '@/inngest/functions/analyze-product';
 import { UI_CONFIG } from '@/config/ui.config';
 import type { ProductImage } from '@/schemas/product.schema';
 
@@ -18,7 +25,9 @@ export async function POST(
     return NextResponse.json({ ok: false, message: 'Chưa cấu hình Supabase.' }, { status: 503 });
   }
 
-  const { data: { user } } = await supabase.auth.getUser();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
   if (!user) {
     return NextResponse.json({ ok: false, message: 'Vui lòng đăng nhập.' }, { status: 401 });
   }
@@ -44,30 +53,31 @@ export async function POST(
     .slice(0, remaining);
 
   if (files.length === 0) {
-    return NextResponse.json({ ok: false, message: 'Không có ảnh mới hoặc đã đủ tối đa ảnh.' }, { status: 400 });
+    return NextResponse.json(
+      { ok: false, message: 'Không có ảnh mới hoặc đã đủ tối đa ảnh.' },
+      { status: 400 }
+    );
   }
 
-  const uploaded: ProductImage[] = await Promise.all(
+  const stagedFiles = await Promise.all(
     files.map(async (file, idx) => {
       const seq = currentImages.length + idx + 1;
-      const path = `${user.id}/${id}/${seq}-${Date.now()}.webp`;
       const buffer = Buffer.from(await file.arrayBuffer());
       const check = validateUploadedImageBuffer(buffer, file.type);
       if (!check.ok) throw new Error(check.message);
-      const url = await uploadPublicObject({
-        path,
-        buffer,
-        contentType: check.mimeType,
-        supabaseFallback: supabase,
-      });
-      return { id: `img_${seq}`, path, url, shot_id: shotId };
+      return {
+        id: `img_${seq}`,
+        path: `${user.id}/${id}/${seq}-${Date.now()}.webp`,
+        base64: buffer.toString('base64'),
+        mimeType: check.mimeType,
+        shotId,
+      };
     })
   );
 
-  const nextImages = [...currentImages, ...uploaded];
   const { error: updateError } = await supabase
     .from('products')
-    .update({ images: nextImages, queue_status: 'queued' })
+    .update({ queue_status: 'queued' })
     .eq('id', id)
     .eq('seller_id', user.id);
 
@@ -79,9 +89,46 @@ export async function POST(
     upstashDel(`cache:v1:product_detail:${user.id}:${id}`),
     invalidateSellerStorefrontCache(supabase, user.id),
   ]);
-  await inngest.send({
-    name: 'product/analyze.requested',
-    data: { productId: id, sellerId: user.id },
-  });
-  return NextResponse.json({ ok: true, images: nextImages }, { status: 202 });
+
+  const stagedPayload: StagedMediaPayload = {
+    sellerId: user.id,
+    files: stagedFiles,
+    appendMode: true,
+  };
+
+  if (isUpstashConfigured()) {
+    await upstashSetJson(getStagedUploadRedisKey(id), stagedPayload, 900);
+    try {
+      await inngest.send({
+        name: 'product/analyze.requested',
+        data: { productId: id, sellerId: user.id },
+      });
+    } catch {
+      after(async () => {
+        try {
+          await uploadStagedMediaToR2(id, stagedPayload);
+          await executeQueuedProductAnalysis(id);
+        } catch (err) {
+          await markQueuedProductFailed(
+            id,
+            err instanceof Error ? err.message : 'Lỗi tải ảnh R2 / phân tích AI.'
+          );
+        }
+      });
+    }
+  } else {
+    after(async () => {
+      try {
+        await uploadStagedMediaToR2(id, stagedPayload);
+        await executeQueuedProductAnalysis(id);
+      } catch (err) {
+        await markQueuedProductFailed(
+          id,
+          err instanceof Error ? err.message : 'Lỗi tải ảnh R2 / phân tích AI.'
+        );
+      }
+    });
+  }
+
+  return NextResponse.json({ ok: true, queued: true }, { status: 202 });
 }
