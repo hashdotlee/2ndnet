@@ -11,6 +11,7 @@ import {
   SlideshowEngine,
   StatusPill,
 } from '@/components/ui';
+import { ShopThemeBackdrop } from '@/components/ui/ShopThemeBackdrop';
 import { formatVnd } from '@/lib/links';
 import type { AttributeDefinition } from '@/schemas/category.schema';
 import {
@@ -73,18 +74,11 @@ export function StorefrontGallery({
       className="relative mx-auto min-h-[100dvh] w-full max-w-[1080px] text-[var(--text-primary)]"
     >
       {seller.banner_url && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none fixed inset-0 z-0 overflow-hidden select-none"
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={seller.banner_url}
-            alt=""
-            className="h-full w-full scale-105 object-cover opacity-20 blur-[2px]"
-          />
-          <div className="absolute inset-0 bg-gradient-to-b from-[#0f0f12]/70 via-[#0f0f12]/80 to-[#0f0f12]/95" />
-        </div>
+        <ShopThemeBackdrop
+          initialAccentColor={seller.accent_color}
+          initialBannerUrl={seller.banner_url}
+          listenGlobalUpdates={false}
+        />
       )}
       <div className="relative z-10">
       <Link
