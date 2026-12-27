@@ -9,6 +9,8 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { getEffectiveUserPlan, isAdminUser } from '@/services/plans';
 import type { PlanId } from '@/config/plans.config';
 
+export const dynamic = 'force-dynamic';
+
 export default async function HomePage({
   searchParams,
 }: {

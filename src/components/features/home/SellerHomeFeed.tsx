@@ -102,6 +102,11 @@ export function SellerHomeFeed({
   const [activeFolderKey, setActiveFolderKey] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(initialEditId);
 
+  // Sync local list whenever server props refresh (e.g. PullToRefresh / router.refresh / navigating back from /capture)
+  useEffect(() => {
+    setProducts(initialProducts);
+  }, [initialProducts]);
+
   useEffect(() => {
     function handleToggleView() {
       setViewMode((prev) => (prev === 'list' ? 'folder' : 'list'));
@@ -166,9 +171,14 @@ export function SellerHomeFeed({
       .then((r) => r.json())
       .then((json: { ok?: boolean; product?: HomeProductCard }) => {
         if (!cancelled && json.ok && json.product) {
-          setProducts((prev) =>
-            prev.map((p) => (p.id === json.product!.id ? { ...p, ...json.product! } : p))
-          );
+          const incoming = json.product;
+          setProducts((prev) => {
+            const exists = prev.some((p) => p.id === incoming.id);
+            if (exists) {
+              return prev.map((p) => (p.id === incoming.id ? { ...p, ...incoming } : p));
+            }
+            return [incoming, ...prev];
+          });
         }
       })
       .catch(() => undefined);
