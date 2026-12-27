@@ -26,16 +26,16 @@ export function BottomDrawer({ open, onClose, title, children }: BottomDrawerPro
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[100] flex items-end justify-center bg-black/70"
+      className="fixed inset-0 z-[100] flex items-end justify-center bg-black/70 backdrop-blur-[2px] md:items-center md:p-6"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
     >
       <div
-        className="w-full max-w-[480px] rounded-t-[var(--radius-lg)] border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 pb-6"
+        className="w-full max-w-[480px] rounded-t-[var(--radius-lg)] border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 pb-6 md:max-w-[600px] md:rounded-[20px] md:border md:border-white/15 md:p-6 md:shadow-[0_24px_64px_rgba(0,0,0,0.65)]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[var(--border-subtle)]" />
+        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[var(--border-subtle)] md:hidden" />
         <div className="mb-3 flex items-center justify-between gap-2">
           {title ? (
             <h2 className="text-[var(--text-lg)] font-semibold text-[var(--text-primary)]">

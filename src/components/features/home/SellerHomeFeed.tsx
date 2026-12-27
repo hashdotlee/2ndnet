@@ -229,7 +229,7 @@ export function SellerHomeFeed({
     <div className="flex min-h-[100dvh] flex-col pb-20">
       <QueueNotificationToast notification={latestReady} onDismiss={dismissReady} />
 
-      <header className="sticky top-0 z-20 flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/65 px-4 py-3 backdrop-blur-md">
+      <header className="sticky top-0 z-20 flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/65 px-4 py-3 backdrop-blur-md md:mt-3 md:rounded-2xl md:border md:px-6 md:py-3.5">
         <div className="min-w-0">
           <h1 className="truncate text-[var(--text-lg)] font-bold tracking-tight">
             {displayName ?? APP_CONFIG.name}
@@ -321,7 +321,7 @@ export function SellerHomeFeed({
               </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 md:gap-4">
               {folders.map((folder) => {
                 const thumbs = folder.items
                   .map((i) => i.images?.[0]?.url)
@@ -380,7 +380,7 @@ export function SellerHomeFeed({
                 Tất cả thư mục · {activeFolder.label} ({activeFolder.items.length})
               </button>
             )}
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 md:gap-4">
               {visibleProducts.map((item) => (
                 <ProductGridCard
                   key={item.id}

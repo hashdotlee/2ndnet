@@ -104,7 +104,7 @@ export function StorefrontGallery({
         </div>
       </Link>
 
-      <header className="sticky top-0 z-20 space-y-2 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/75 px-3 py-3 backdrop-blur-md">
+      <header className="sticky top-0 z-20 space-y-2 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 px-3 py-3 backdrop-blur-md md:mt-3 md:rounded-2xl md:border md:px-5 md:py-4">
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <h1 className="truncate text-[var(--text-lg)] font-bold tracking-tight">
@@ -182,7 +182,7 @@ export function StorefrontGallery({
             Không tìm thấy sản phẩm phù hợp
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 md:gap-4">
             {filtered.map((item) => (
               <ProductGridCard
                 key={item.id}

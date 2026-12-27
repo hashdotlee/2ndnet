@@ -61,7 +61,7 @@ export function FinanceDashboard({
   return (
     <PullToRefresh>
     <div className="flex min-h-[100dvh] flex-col pb-20">
-      <header className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3">
+      <header className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/65 px-4 py-3 backdrop-blur-md md:mt-3 md:rounded-2xl md:border md:px-6">
         <h1 className="truncate text-[var(--text-lg)] font-bold tracking-tight">
           Thống kê · {displayName}
         </h1>
@@ -94,82 +94,89 @@ export function FinanceDashboard({
         </div>
       </header>
 
-      <section className="space-y-3 p-4">
-        <div className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
-          <p className="text-[var(--text-sm)] text-[var(--text-secondary)]">Doanh thu năm nay</p>
-          <p className="mt-1 text-[var(--text-2xl)] font-bold text-[var(--accent-primary)]">
-            {formatVnd(summary.annualRevenueVnd)}
-          </p>
-          <p className="mt-1 text-[var(--text-sm)] text-[var(--text-secondary)]">
-            Tháng này:{' '}
-            <strong className="text-[var(--text-primary)]">
-              {formatVnd(summary.monthlyRevenueVnd)}
-            </strong>
-          </p>
-        </div>
-
-        <div className="grid grid-cols-3 gap-2">
-          {[
-            { label: 'Đã bán', value: summary.soldCount, amount: summary.soldTotalVnd },
-            { label: 'Đang bán', value: summary.availableCount, amount: summary.availableTotalVnd },
-            { label: 'Giữ hàng', value: summary.reservedCount, amount: summary.reservedTotalVnd },
-          ].map((stat) => (
-            <div
-              key={stat.label}
-              className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 text-center"
-            >
-              <p className="text-[var(--text-xl)] font-bold text-[var(--text-primary)]">
-                {stat.value}
-              </p>
-              <p className="text-[var(--text-xs)] text-[var(--text-secondary)]">{stat.label}</p>
-              <p className="mt-1 truncate text-[11px] font-semibold text-[var(--accent-primary)]">
-                {formatVnd(stat.amount)}
-              </p>
-            </div>
-          ))}
-        </div>
-
-        <DailyRevenueChart
-          series={dailySeries}
-          nextDayForecastVnd={nextDayForecastVnd}
-        />
-
-        <SalesStrategyCard canUseStrategy={PLANS[planId].salesStrategy} />
-
-        <BreakEvenDiscountCard />
-
-        <div className="space-y-2 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
-          <div className="flex items-center justify-between text-[var(--text-sm)]">
-            <span className="text-[var(--text-secondary)]">Hạn mức miễn thuế năm</span>
-            <span className="font-semibold text-[var(--text-primary)]">
-              {summary.thresholdPercent}%
-            </span>
+      <section className="space-y-4 p-4 md:px-0 md:py-5">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
+          <div className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+            <p className="text-[var(--text-sm)] text-[var(--text-secondary)]">Doanh thu năm nay</p>
+            <p className="mt-1 text-[var(--text-2xl)] font-bold text-[var(--accent-primary)]">
+              {formatVnd(summary.annualRevenueVnd)}
+            </p>
+            <p className="mt-1 text-[var(--text-sm)] text-[var(--text-secondary)]">
+              Tháng này:{' '}
+              <strong className="text-[var(--text-primary)]">
+                {formatVnd(summary.monthlyRevenueVnd)}
+              </strong>
+            </p>
           </div>
-          <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)]">
-            <div
-              className="h-full rounded-full transition-all duration-300"
-              style={{
-                width: `${summary.thresholdPercent}%`,
-                backgroundColor: summary.exceedsThreshold
-                  ? 'var(--status-reserved)'
-                  : 'var(--accent-primary)',
-              }}
+
+          <div className="grid grid-cols-3 gap-2 md:col-span-3 md:gap-3">
+            {[
+              { label: 'Đã bán', value: summary.soldCount, amount: summary.soldTotalVnd },
+              { label: 'Đang bán', value: summary.availableCount, amount: summary.availableTotalVnd },
+              { label: 'Giữ hàng', value: summary.reservedCount, amount: summary.reservedTotalVnd },
+            ].map((stat) => (
+              <div
+                key={stat.label}
+                className="flex flex-col justify-center rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 text-center"
+              >
+                <p className="text-[var(--text-xl)] font-bold text-[var(--text-primary)]">
+                  {stat.value}
+                </p>
+                <p className="text-[var(--text-xs)] text-[var(--text-secondary)]">{stat.label}</p>
+                <p className="mt-1 truncate text-[11px] font-semibold text-[var(--accent-primary)]">
+                  {formatVnd(stat.amount)}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.3fr_1fr] lg:items-start">
+          <div className="space-y-4">
+            <DailyRevenueChart
+              series={dailySeries}
+              nextDayForecastVnd={nextDayForecastVnd}
             />
+
+            <div className="space-y-2 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+              <div className="flex items-center justify-between text-[var(--text-sm)]">
+                <span className="text-[var(--text-secondary)]">Hạn mức miễn thuế năm</span>
+                <span className="font-semibold text-[var(--text-primary)]">
+                  {summary.thresholdPercent}%
+                </span>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)]">
+                <div
+                  className="h-full rounded-full transition-all duration-300"
+                  style={{
+                    width: `${summary.thresholdPercent}%`,
+                    backgroundColor: summary.exceedsThreshold
+                      ? 'var(--status-reserved)'
+                      : 'var(--accent-primary)',
+                  }}
+                />
+              </div>
+              <div className="flex items-center justify-between pt-1 text-[var(--text-sm)]">
+                <span className="text-[var(--text-secondary)]">
+                  Thuế dự kiến ({APP_CONFIG.tax.combinedRate * 100}%)
+                </span>
+                <span className="font-bold text-[var(--text-primary)]">
+                  {formatVnd(summary.estimatedTaxVnd)}
+                </span>
+              </div>
+            </div>
+
+            <ActionButton variant="surface" fullWidth onClick={handleExportCsv}>
+              <Download className="h-5 w-5" />
+              Xuất báo cáo CSV
+            </ActionButton>
           </div>
-          <div className="flex items-center justify-between pt-1 text-[var(--text-sm)]">
-            <span className="text-[var(--text-secondary)]">
-              Thuế dự kiến ({APP_CONFIG.tax.combinedRate * 100}%)
-            </span>
-            <span className="font-bold text-[var(--text-primary)]">
-              {formatVnd(summary.estimatedTaxVnd)}
-            </span>
+
+          <div className="space-y-4">
+            <SalesStrategyCard canUseStrategy={PLANS[planId].salesStrategy} />
+            <BreakEvenDiscountCard />
           </div>
         </div>
-
-        <ActionButton variant="surface" fullWidth onClick={handleExportCsv}>
-          <Download className="h-5 w-5" />
-          Xuất báo cáo CSV
-        </ActionButton>
       </section>
 
       <BottomNav isAuthenticated />

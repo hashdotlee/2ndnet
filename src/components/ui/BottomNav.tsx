@@ -37,10 +37,83 @@ export function BottomNav({ isAuthenticated }: BottomNavProps) {
         />
       )}
 
-      {/* Floating Bottom Controls: Center (+) & Right Expandable Speed-Dial */}
+      {/* Desktop Floating Glassmorphic Dock */}
+      <nav
+        aria-label="Điều hướng máy tính"
+        className="fixed bottom-6 left-1/2 z-40 hidden -translate-x-1/2 items-center gap-1.5 rounded-full border border-white/15 bg-[var(--bg-surface)]/85 px-2.5 py-2 shadow-[0_12px_40px_rgba(0,0,0,0.55)] backdrop-blur-xl md:flex"
+      >
+        {isAuthenticated ? (
+          <>
+            {isHome ? (
+              <button
+                type="button"
+                onClick={() => window.dispatchEvent(new Event('2handnet-toggle-home-view'))}
+                className="inline-flex h-10 items-center gap-2 rounded-full px-4 text-[13px] font-semibold text-white/90 transition-colors hover:bg-white/10 hover:text-white"
+              >
+                <FolderKanban className="h-4 w-4 text-[var(--accent-primary)]" />
+                <span>Đổi view</span>
+              </button>
+            ) : (
+              <Link
+                href="/"
+                prefetch
+                className="inline-flex h-10 items-center gap-2 rounded-full px-4 text-[13px] font-semibold text-white/90 transition-colors hover:bg-white/10 hover:text-white"
+              >
+                <LayoutGrid className="h-4 w-4 text-[var(--accent-primary)]" />
+                <span>Gian hàng</span>
+              </Link>
+            )}
+
+            <Link
+              href="/capture"
+              prefetch
+              className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[var(--accent-primary)] px-5 text-[13px] font-bold text-white shadow-md transition-transform hover:brightness-110 active:scale-95"
+            >
+              <Plus className="h-4 w-4 stroke-[2.5]" />
+              <span>Nhập hàng</span>
+            </Link>
+
+            <Link
+              href="/chat"
+              prefetch
+              className={`inline-flex h-10 items-center gap-2 rounded-full px-4 text-[13px] font-semibold transition-colors ${
+                isChat
+                  ? 'bg-white/15 text-[var(--accent-primary)]'
+                  : 'text-white/90 hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              <MessageSquareText className="h-4 w-4" />
+              <span>Trợ lý AI</span>
+            </Link>
+
+            <Link
+              href="/dashboard"
+              prefetch
+              className={`inline-flex h-10 items-center gap-2 rounded-full px-4 text-[13px] font-semibold transition-colors ${
+                isDashboard
+                  ? 'bg-white/15 text-[var(--accent-primary)]'
+                  : 'text-white/90 hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              <BarChart3 className="h-4 w-4" />
+              <span>Thống kê</span>
+            </Link>
+          </>
+        ) : (
+          <Link
+            href="/login"
+            className="inline-flex h-10 items-center gap-2 rounded-full bg-[var(--accent-primary)] px-5 text-[13px] font-bold text-white"
+          >
+            <User className="h-4 w-4" />
+            <span>Đăng nhập</span>
+          </Link>
+        )}
+      </nav>
+
+      {/* Mobile Floating Bottom Controls: Center (+) & Right Expandable Speed-Dial */}
       <nav
         aria-label="Điều hướng nổi"
-        className="pointer-events-none fixed right-0 bottom-5 left-0 z-40 mx-auto flex max-w-[480px] items-end justify-center px-4"
+        className="pointer-events-none fixed right-0 bottom-5 left-0 z-40 mx-auto flex max-w-[480px] items-end justify-center px-4 md:hidden"
       >
         {/* Center Floating (+) Quick Capture Button */}
         <Link
