@@ -96,7 +96,7 @@ export function BottomNav({ isAuthenticated }: BottomNavProps) {
               }`}
             >
               <BarChart3 className="h-4 w-4" />
-              <span>Thống kê</span>
+              <span>Tài chính</span>
             </Link>
           </>
         ) : (
@@ -182,7 +182,7 @@ export function BottomNav({ isAuthenticated }: BottomNavProps) {
                 <BarChart3
                   className={`h-4 w-4 ${isDashboard ? 'text-white' : 'text-[var(--accent-primary)]'}`}
                 />
-                <span>Thống kê</span>
+                <span>Tài chính</span>
               </Link>
             </div>
           )}

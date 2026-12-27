@@ -63,7 +63,7 @@ export function FinanceDashboard({
     <div className="flex min-h-[100dvh] flex-col pb-20">
       <header className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/65 px-4 py-3 backdrop-blur-md md:mt-3 md:rounded-2xl md:border md:px-6">
         <h1 className="truncate text-[var(--text-lg)] font-bold tracking-tight">
-          Thống kê · {displayName}
+          Tài chính · {displayName}
         </h1>
         <div className="flex items-center gap-1">
           <SettingsMenuButton
