@@ -1,3 +1,4 @@
+import { redirect } from 'next/navigation';
 import { AppViewport } from '@/components/ui';
 import {
   SellerHomeFeed,
@@ -17,6 +18,10 @@ export default async function HomePage({
   const configured = isSupabaseConfigured();
   const supabase = configured ? await createSupabaseServerClient() : null;
   const user = supabase ? (await supabase.auth.getUser()).data.user : null;
+
+  if (!user) {
+    redirect('/login');
+  }
 
   let username: string | null = null;
   let displayName: string | null = null;

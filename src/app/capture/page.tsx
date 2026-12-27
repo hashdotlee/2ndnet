@@ -1,3 +1,4 @@
+import { redirect } from 'next/navigation';
 import { AppViewport } from '@/components/ui';
 import { CameraWorkspace } from '@/components/features/camera/CameraWorkspace';
 import { isSupabaseConfigured } from '@/config/env';
@@ -9,6 +10,10 @@ export default async function CapturePage() {
   const configured = isSupabaseConfigured();
   const supabase = configured ? await createSupabaseServerClient() : null;
   const user = supabase ? (await supabase.auth.getUser()).data.user : null;
+
+  if (!user) {
+    redirect('/login');
+  }
 
   let username: string | null = null;
   let planId: PlanId = 'free';
