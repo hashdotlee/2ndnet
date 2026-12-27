@@ -32,6 +32,7 @@ import { DynamicAttributeFields } from './DynamicAttributeFields';
 interface EditableProduct {
   id: string;
   title: string | null;
+  brand?: string | null;
   condition_percent: number | null;
   condition_notes: string | null;
   listed_price: number | null;
@@ -129,6 +130,7 @@ export function DynamicProductEditor({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           title: product.title ?? undefined,
+          brand: product.brand ?? undefined,
           listed_price: product.listed_price,
           purchase_price: product.purchase_price ?? null,
           quantity: product.quantity ?? 1,
@@ -468,6 +470,61 @@ export function DynamicProductEditor({
               </div>
             </div>
           )}
+
+          <div className="space-y-2.5">
+            <label className="block space-y-1">
+              <span className="text-[var(--text-xs)] text-[var(--text-secondary)]">
+                Tên sản phẩm
+              </span>
+              <input
+                type="text"
+                value={product.title ?? ''}
+                onChange={(e) => setProduct({ ...product, title: e.target.value })}
+                placeholder="Nhập tên sản phẩm"
+                className="min-h-[44px] w-full rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 text-[var(--text-base)] font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+              />
+            </label>
+
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block space-y-1">
+                <span className="text-[var(--text-xs)] text-[var(--text-secondary)]">
+                  Thương hiệu / Hãng
+                </span>
+                <input
+                  type="text"
+                  value={product.brand ?? ''}
+                  onChange={(e) => setProduct({ ...product, brand: e.target.value })}
+                  placeholder="VD: Sony, Casio..."
+                  className="min-h-[44px] w-full rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 text-[var(--text-base)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-[var(--text-xs)] text-[var(--text-secondary)]">
+                  Ghi chú tình trạng
+                </span>
+                <input
+                  type="text"
+                  value={product.condition_notes ?? ''}
+                  onChange={(e) => setProduct({ ...product, condition_notes: e.target.value })}
+                  placeholder="Trầy xước, phụ kiện..."
+                  className="min-h-[44px] w-full rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 text-[var(--text-base)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+                />
+              </label>
+            </div>
+
+            <label className="block space-y-1">
+              <span className="text-[var(--text-xs)] text-[var(--text-secondary)]">
+                Mô tả bài viết
+              </span>
+              <textarea
+                rows={3}
+                value={product.ai_caption ?? ''}
+                onChange={(e) => setProduct({ ...product, ai_caption: e.target.value })}
+                placeholder="Mô tả ngắn gọn về sản phẩm..."
+                className="w-full rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-[var(--text-sm)] leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+              />
+            </label>
+          </div>
 
           <div className="grid grid-cols-2 gap-2">
             <label className="block space-y-1">
