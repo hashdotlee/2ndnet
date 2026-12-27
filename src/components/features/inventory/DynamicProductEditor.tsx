@@ -35,6 +35,7 @@ interface EditableProduct {
   condition_percent: number | null;
   condition_notes: string | null;
   listed_price: number | null;
+  purchase_price?: number | null;
   suggested_price_min?: number | null;
   suggested_price_max?: number | null;
   quantity?: number;
@@ -129,6 +130,7 @@ export function DynamicProductEditor({
         body: JSON.stringify({
           title: product.title ?? undefined,
           listed_price: product.listed_price,
+          purchase_price: product.purchase_price ?? null,
           quantity: product.quantity ?? 1,
           sale_status: product.sale_status,
           inventory_status: effectiveInvStatus,
@@ -467,16 +469,46 @@ export function DynamicProductEditor({
             </div>
           )}
 
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 gap-2">
             <label className="block space-y-1">
-              <span className="text-[var(--text-xs)] text-[var(--text-secondary)]">Giá (VNĐ)</span>
+              <span className="text-[var(--text-xs)] text-[var(--text-secondary)]">Giá bán (VNĐ)</span>
               <input
                 type="number"
                 value={product.listed_price ?? ''}
                 onChange={(e) =>
                   setProduct({ ...product, listed_price: e.target.value ? Number(e.target.value) : null })
                 }
-                className="min-h-[44px] w-full rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 text-[var(--text-base)] text-[var(--text-primary)]"
+                placeholder="Nhập giá bán"
+                className="min-h-[44px] w-full rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 text-[var(--text-base)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-[var(--text-xs)] text-[var(--text-secondary)]">Giá vốn (VNĐ)</span>
+              <input
+                type="number"
+                value={
+                  product.purchase_price ??
+                  (typeof product.attributes?.purchase_price === 'number'
+                    ? product.attributes.purchase_price
+                    : '')
+                }
+                onChange={(e) => {
+                  const val = e.target.value ? Number(e.target.value) : null;
+                  setProduct({
+                    ...product,
+                    purchase_price: val,
+                    attributes:
+                      val !== null
+                        ? { ...product.attributes, purchase_price: val }
+                        : (() => {
+                            const next = { ...product.attributes };
+                            delete next.purchase_price;
+                            return next;
+                          })(),
+                  });
+                }}
+                placeholder="Nhập giá nhập"
+                className="min-h-[44px] w-full rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 text-[var(--text-base)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
               />
             </label>
             <label className="block space-y-1">
