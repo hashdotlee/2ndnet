@@ -118,7 +118,7 @@ export function PriceTrendMiniChart({
   canUsePriceChart = true,
   pricingScenario,
   variant = 'mini',
-  lazy = false,
+  lazy = true,
   onApplySuggestedPrice,
 }: PriceTrendMiniChartProps) {
   const { strategyConfig } = usePostingStrategySetting();
@@ -223,7 +223,7 @@ export function PriceTrendMiniChart({
         className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-semibold text-white/90 transition-colors hover:border-[var(--accent-primary)] hover:text-white"
       >
         <Search className="h-3 w-3 text-[var(--accent-primary)]" />
-        Xem nguồn
+        {data ? `Xem ${data.top_sources.length} nguồn` : 'Tra giá & Xem nguồn'}
       </button>
     );
   } else if (loading) {

@@ -431,7 +431,7 @@ export function DynamicProductEditor({
                     </strong>
                   </>
                 ) : (
-                  'Tham khảo giá thị trường'
+                  'Gợi ý giá thị trường'
                 )}
               </span>
               <div className="flex items-center gap-1.5">

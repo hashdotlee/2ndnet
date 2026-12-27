@@ -339,7 +339,7 @@ export async function analyzeProductImagesWithSchema(
     '2. Nếu là loại đồ hoàn toàn mới, tạo slug tiếng Anh kebab-case và cung cấp bộ thuộc tính chuẩn trong "new_attribute_definitions" cùng "new_recommended_shots".',
     '3. Đánh giá độ mới (0-100), ghi ngắn gọn vết trầy xước quan sát được.',
     '4. Kiểm tra các góc ảnh quan trọng còn thiếu so với recommended_shots để liệt kê vào "missing_shots" dạng object tiếng Việt: [{"id":"...","label":"Nhãn tiếng Việt","reason":"Lý do tiếng Việt"}].',
-    '5. Ước tính khoảng giá đồ cũ tại Việt Nam (VNĐ): suggested_price_min và suggested_price_max.',
+    '5. KHÔNG tự ý tra cứu hay ước tính giá bán trong bước này: luôn đặt suggested_price_min: 0 và suggested_price_max: 0 (người dùng sẽ tự bấm tra giá sau nếu cần).',
     '6. Viết "ai_caption" tiếng Việt ngắn gọn, tự nhiên để đăng bán Facebook/Zalo.',
     '7. Xác định KÍCH THƯỚC VẬT LÝ (cm) sát thực tế nhất trong "dimension_analysis" theo thứ tự ưu tiên từ cao xuống thấp:',
     '   - "label_ocr": đọc kích thước ghi trên tem, mặt sau khung tranh, hộp hoặc thước dây có trong ảnh.',
@@ -422,7 +422,7 @@ export async function parseNaturalLanguageProduct(
     hasExisting
       ? '1. Giữ nguyên category_slug, title, brand, attributes, giá và mô tả cũ; CHỈ chỉnh sửa hoặc nối thêm các thông tin/thuộc tính mới mà người dùng vừa bổ sung.'
       : '1. Khớp danh mục phù hợp nhất (hoặc tạo mới nếu chưa có) và trích xuất toàn bộ thông số vào "attributes" theo đúng key chuẩn.',
-    '2. Trích xuất tên sản phẩm (title), hãng (brand), độ mới (condition_percent), ghi chú tình trạng, giá bán dự kiến (suggested_price_min/max).',
+    '2. Trích xuất tên sản phẩm (title), hãng (brand), độ mới (condition_percent), ghi chú tình trạng. KHÔNG tự ước tính giá (chỉ điền suggested_price_min/max nếu người dùng ghi rõ giá, còn lại đặt 0).',
     '3. Cập nhật "ai_caption" mượt mà bao gồm cả thông tin cũ lẫn chi tiết mới bổ sung.',
     '4. Nếu người dùng có nhắc tới kích thước (VD "ngang 50 cao 70", "to cỡ tờ A4", "dài 2 gang tay"), trích xuất sang cm vào "dimension_analysis" (source: "label_ocr").',
     '5. Để "missing_shots" là mảng rỗng [].',

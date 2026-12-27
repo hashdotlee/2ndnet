@@ -189,8 +189,8 @@ export async function executeQueuedProductAnalysis(
     condition_notes: analysis.condition_notes,
     attributes: mergedAttributes,
     missing_shots: analysis.missing_shots,
-    suggested_price_min: analysis.suggested_price_min,
-    suggested_price_max: analysis.suggested_price_max,
+    suggested_price_min: null,
+    suggested_price_max: null,
     listed_price: null,
     ai_caption: analysis.ai_caption,
   };
