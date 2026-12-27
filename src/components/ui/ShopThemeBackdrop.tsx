@@ -118,7 +118,7 @@ export function ShopThemeBackdrop({
   if (!bannerUrl) return null;
 
   const [r, g, b] = primaryRgb;
-  const gradientOverlay = `radial-gradient(ellipse 95% 55% at 50% 0%, rgba(${r}, ${g}, ${b}, 0.22) 0%, transparent 70%), linear-gradient(180deg, rgba(12, 12, 16, 0.24) 0%, rgba(${r}, ${g}, ${b}, 0.08) 45%, rgba(12, 12, 16, 0.34) 100%)`;
+  const gradientOverlay = `radial-gradient(ellipse 90% 50% at 50% 0%, rgba(${r}, ${g}, ${b}, 0.18) 0%, transparent 68%), linear-gradient(180deg, rgba(10, 10, 14, 0.46) 0%, rgba(10, 10, 14, 0.56) 45%, rgba(10, 10, 14, 0.72) 100%)`;
 
   return (
     <div
@@ -134,7 +134,7 @@ export function ShopThemeBackdrop({
           if (sampled) setPrimaryRgb(sampled);
         }}
         className="h-full w-full object-cover"
-        style={{ opacity: 0.88, transform: 'translateZ(0)' }}
+        style={{ opacity: 0.62, transform: 'translateZ(0)' }}
       />
       <div className="absolute inset-0" style={{ background: gradientOverlay }} />
     </div>

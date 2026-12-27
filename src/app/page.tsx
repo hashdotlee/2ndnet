@@ -40,7 +40,7 @@ export default async function HomePage({
       supabase
         .from('products')
         .select(
-          'id, title, category_slug, listed_price, suggested_price_min, condition_percent, queue_status, sale_status, images, attributes'
+          'id, title, category_slug, listed_price, suggested_price_min, condition_percent, queue_status, sale_status, images, attributes, created_at'
         )
         .eq('seller_id', user.id)
         .order('created_at', { ascending: false })

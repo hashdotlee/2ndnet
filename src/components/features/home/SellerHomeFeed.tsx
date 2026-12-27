@@ -46,6 +46,7 @@ export interface HomeProductCard {
   inventory_status?: string | null;
   images: SlideshowImage[];
   attributes?: Record<string, string | number | string[]> | null;
+  created_at?: string | null;
 }
 
 interface SellerHomeFeedProps {
@@ -98,7 +99,7 @@ export function SellerHomeFeed({
 }: SellerHomeFeedProps) {
   const [products, setProducts] = useState<HomeProductCard[]>(initialProducts);
   const [viewMode, setViewMode] = useState<'list' | 'folder'>(initialViewMode);
-  const [folderBy, setFolderBy] = useState<'zone' | 'category'>('zone');
+  const [folderBy, setFolderBy] = useState<'zone' | 'category' | 'lot'>('zone');
   const [activeFolderKey, setActiveFolderKey] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(initialEditId);
 
@@ -128,22 +129,51 @@ export function SellerHomeFeed({
         typeof item.attributes?.zone_code === 'string' && item.attributes.zone_code
           ? item.attributes.zone_code
           : null;
-      const key =
-        folderBy === 'zone'
-          ? (zone ?? 'unassigned')
-          : (item.category_slug ?? 'other');
-      const label =
-        folderBy === 'zone'
-          ? zone
-            ? `Khu ${zone}`
-            : 'Chưa gán khu'
-          : (item.category_slug ?? 'Đồ khác');
+      const explicitLot =
+        typeof item.attributes?.lot_code === 'string' && item.attributes.lot_code
+          ? item.attributes.lot_code
+          : typeof item.attributes?.batch_code === 'string' && item.attributes.batch_code
+            ? item.attributes.batch_code
+            : null;
+
+      let key: string;
+      let label: string;
+      if (folderBy === 'zone') {
+        key = zone ?? 'unassigned';
+        label = zone ? `Khu ${zone}` : 'Chưa gán khu';
+      } else if (folderBy === 'category') {
+        key = item.category_slug ?? 'other';
+        label = item.category_slug ?? 'Đồ khác';
+      } else {
+        if (explicitLot) {
+          key = `lot:${explicitLot}`;
+          label = `Lô ${explicitLot}`;
+        } else if (item.created_at) {
+          const d = new Date(item.created_at);
+          if (Number.isFinite(d.getTime())) {
+            const yyyy = d.getFullYear();
+            const mm = String(d.getMonth() + 1).padStart(2, '0');
+            const dd = String(d.getDate()).padStart(2, '0');
+            key = `date:${yyyy}-${mm}-${dd}`;
+            label = `Lô ${dd}/${mm}/${yyyy}`;
+          } else {
+            key = 'lot:unknown';
+            label = 'Lô chưa phân ngày';
+          }
+        } else {
+          key = 'lot:unknown';
+          label = 'Lô chưa phân ngày';
+        }
+      }
+
       const existing = map.get(key) ?? { key, label, items: [], totalValue: 0 };
       existing.items.push(item);
       existing.totalValue += item.listed_price ?? 0;
       map.set(key, existing);
     }
-    return Array.from(map.values()).sort((a, b) => b.items.length - a.items.length);
+    return Array.from(map.values()).sort((a, b) =>
+      folderBy === 'lot' ? b.key.localeCompare(a.key) : b.items.length - a.items.length
+    );
   }, [products, folderBy]);
 
   const activeFolder = useMemo(
@@ -314,6 +344,17 @@ export function SellerHomeFeed({
                   }`}
                 >
                   Theo Loại đồ
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFolderBy('lot')}
+                  className={`rounded-full px-3 py-1 transition-colors ${
+                    folderBy === 'lot'
+                      ? 'bg-[var(--accent-primary)] text-white'
+                      : 'text-[var(--text-secondary)]'
+                  }`}
+                >
+                  Theo Lô hàng
                 </button>
               </div>
               <span className="text-[12px] text-[var(--text-secondary)]">
