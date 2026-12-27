@@ -455,6 +455,19 @@ export async function downloadAutoCardImage({
 
   const res = await fetch(imageUrl);
   const blob = await res.blob();
+
+  // If cover image has no watermark/overlay enabled, download the untouched original file directly
+  if (isCover && config.style === 'off') {
+    const ext = blob.type === 'image/png' ? 'png' : blob.type === 'image/jpeg' ? 'jpg' : 'webp';
+    const directUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = directUrl;
+    a.download = fileName ?? `2handnet-bia-${Date.now()}.${ext}`;
+    a.click();
+    URL.revokeObjectURL(directUrl);
+    return;
+  }
+
   const bitmap = await createImageBitmap(blob);
 
   const canvas = document.createElement('canvas');
@@ -466,6 +479,8 @@ export async function downloadAutoCardImage({
     throw new Error('Không khởi tạo được Canvas.');
   }
 
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(bitmap, 0, 0);
   bitmap.close();
 
@@ -534,15 +549,18 @@ export async function downloadAutoCardImage({
     }
   }
 
+  // Cover image uses lossless PNG (no compression) so photos & overlay text stay razor-sharp on social media
+  const mimeType = isCover ? 'image/png' : 'image/webp';
+  const quality = isCover ? undefined : 0.9;
   const outBlob = await new Promise<Blob | null>((resolve) =>
-    canvas.toBlob(resolve, 'image/webp', 0.9)
+    canvas.toBlob(resolve, mimeType, quality)
   );
   if (!outBlob) throw new Error('Tạo ảnh Auto-Card thất bại.');
 
   const url = URL.createObjectURL(outBlob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = fileName ?? `2handnet-card-${Date.now()}.webp`;
+  a.download = fileName ?? (isCover ? `2handnet-bia-${Date.now()}.png` : `2handnet-card-${Date.now()}.webp`);
   a.click();
   URL.revokeObjectURL(url);
 }
@@ -558,7 +576,7 @@ export async function downloadAllWatermarkedImages(
       ...meta,
       imageUrl: img.url,
       isCover: i === 0,
-      fileName: i === 0 ? `2handnet-bia-${Date.now()}.webp` : `2handnet-${i + 1}-${Date.now()}.webp`,
+      fileName: i === 0 ? `2handnet-bia-${Date.now()}.png` : `2handnet-${i + 1}-${Date.now()}.webp`,
     });
   }
 }
