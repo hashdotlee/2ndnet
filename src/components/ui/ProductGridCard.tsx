@@ -12,7 +12,7 @@ interface ProductGridCardProps {
   fallbackTitle?: string;
   priceText: string;
   conditionPercent: number | null;
-  status: 'queued' | 'processing' | 'failed' | 'available' | 'reserved' | 'sold';
+  status: 'in_vault' | 'queued' | 'processing' | 'failed' | 'available' | 'reserved' | 'sold';
   images: CardImage[];
   onSelect: (id: string) => void;
 }

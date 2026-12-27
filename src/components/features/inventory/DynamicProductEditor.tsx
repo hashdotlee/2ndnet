@@ -27,8 +27,11 @@ interface EditableProduct {
   condition_percent: number | null;
   condition_notes: string | null;
   listed_price: number | null;
+  suggested_price_min?: number | null;
+  suggested_price_max?: number | null;
   quantity?: number;
   sale_status: 'available' | 'reserved' | 'sold';
+  inventory_status?: 'in_vault' | 'listed' | 'reserved' | 'sold';
   sold_price: number | null;
   ai_caption: string | null;
   images: ProductImage[];
@@ -95,6 +98,16 @@ export function DynamicProductEditor({
     if (!product) return;
     setSaving(true);
     try {
+      const effectiveInvStatus =
+        product.inventory_status ??
+        (product.attributes?.inventory_status === 'in_vault'
+          ? 'in_vault'
+          : product.sale_status === 'sold'
+            ? 'sold'
+            : product.sale_status === 'reserved'
+              ? 'reserved'
+              : 'listed');
+
       const res = await fetch(`/api/products/${product.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
@@ -103,6 +116,7 @@ export function DynamicProductEditor({
           listed_price: product.listed_price,
           quantity: product.quantity ?? 1,
           sale_status: product.sale_status,
+          inventory_status: effectiveInvStatus,
           sold_price:
             product.sale_status === 'sold'
               ? (product.sold_price ?? product.listed_price)
@@ -110,7 +124,10 @@ export function DynamicProductEditor({
           condition_percent: product.condition_percent ?? undefined,
           condition_notes: product.condition_notes ?? undefined,
           ai_caption: product.ai_caption ?? undefined,
-          attributes: product.attributes,
+          attributes: {
+            ...product.attributes,
+            inventory_status: effectiveInvStatus,
+          },
         }),
       });
       const json = (await res.json()) as { ok: boolean; product?: EditableProduct };
@@ -295,37 +312,68 @@ export function DynamicProductEditor({
           )}
 
           <div className="space-y-2">
-            <div className="grid grid-cols-3 gap-1.5 rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] p-1">
-              {(
-                [
-                  { id: 'available', label: 'Đang bán' },
-                  { id: 'reserved', label: 'Giữ hàng' },
-                  { id: 'sold', label: 'Đã bán' },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() =>
-                    setProduct({
-                      ...product,
-                      sale_status: tab.id,
-                      sold_price:
-                        tab.id === 'sold'
-                          ? (product.sold_price ?? product.listed_price)
-                          : product.sold_price,
-                    })
-                  }
-                  className={`min-h-[40px] rounded-[8px] text-[var(--text-xs)] font-semibold transition-colors ${
-                    product.sale_status === tab.id
-                      ? 'bg-[var(--accent-primary)] text-white'
-                      : 'text-white/90 hover:text-white'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
+            {(() => {
+              const currentMode =
+                (product.inventory_status ?? product.attributes?.inventory_status) === 'in_vault'
+                  ? 'in_vault'
+                  : product.sale_status;
+              return (
+                <div className="grid grid-cols-4 gap-1 rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] p-1">
+                  {(
+                    [
+                      { id: 'in_vault', label: 'Private' },
+                      { id: 'available', label: 'Public' },
+                      { id: 'reserved', label: 'Giữ hàng' },
+                      { id: 'sold', label: 'Đã bán' },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => {
+                        if (tab.id === 'in_vault') {
+                          setProduct({
+                            ...product,
+                            inventory_status: 'in_vault',
+                            sale_status: 'available',
+                            attributes: { ...product.attributes, inventory_status: 'in_vault' },
+                          });
+                        } else {
+                          const nextInv =
+                            tab.id === 'available'
+                              ? 'listed'
+                              : tab.id === 'reserved'
+                                ? 'reserved'
+                                : 'sold';
+                          setProduct({
+                            ...product,
+                            inventory_status: nextInv,
+                            sale_status: tab.id,
+                            listed_price:
+                              product.listed_price ?? product.suggested_price_min ?? null,
+                            sold_price:
+                              tab.id === 'sold'
+                                ? (product.sold_price ??
+                                  product.listed_price ??
+                                  product.suggested_price_min ??
+                                  null)
+                                : product.sold_price,
+                            attributes: { ...product.attributes, inventory_status: nextInv },
+                          });
+                        }
+                      }}
+                      className={`min-h-[38px] rounded-[8px] text-[12px] font-semibold transition-colors ${
+                        currentMode === tab.id
+                          ? 'bg-[var(--accent-primary)] text-white'
+                          : 'text-white/80 hover:text-white'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+              );
+            })()}
 
             {product.sale_status === 'sold' && (
               <label className="block space-y-1">
@@ -349,6 +397,32 @@ export function DynamicProductEditor({
               </label>
             )}
           </div>
+
+          {(product.suggested_price_min ?? 0) > 0 && (
+            <div className="flex items-center justify-between gap-2 rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] px-3 py-2 text-[12px]">
+              <span className="text-[var(--text-secondary)]">
+                Giá tham khảo AI:{' '}
+                <strong className="text-white">
+                  {product.suggested_price_min?.toLocaleString('vi-VN')}đ
+                  {product.suggested_price_max &&
+                  product.suggested_price_max !== product.suggested_price_min
+                    ? ` – ${product.suggested_price_max.toLocaleString('vi-VN')}đ`
+                    : ''}
+                </strong>
+              </span>
+              {!product.listed_price && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setProduct({ ...product, listed_price: product.suggested_price_min ?? null })
+                  }
+                  className="rounded-full bg-[var(--accent-primary)]/20 px-2.5 py-1 text-[11px] font-semibold text-[var(--accent-primary)]"
+                >
+                  Áp dụng
+                </button>
+              )}
+            </div>
+          )}
 
           <div className="grid grid-cols-3 gap-2">
             <label className="block space-y-1">

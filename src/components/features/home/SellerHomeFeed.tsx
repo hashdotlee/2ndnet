@@ -35,9 +35,11 @@ export interface HomeProductCard {
   title: string | null;
   category_slug?: string | null;
   listed_price: number | null;
+  suggested_price_min?: number | null;
   condition_percent: number | null;
   queue_status: 'queued' | 'processing' | 'ready' | 'failed';
   sale_status: 'available' | 'reserved' | 'sold';
+  inventory_status?: string | null;
   images: SlideshowImage[];
   attributes?: Record<string, string | number | string[]> | null;
 }
@@ -54,8 +56,30 @@ interface SellerHomeFeedProps {
 }
 
 function formatVnd(amount: number | null): string {
-  if (!amount) return 'Đang định giá';
+  if (!amount) return 'Chờ định giá';
   return `${amount.toLocaleString('vi-VN')}đ`;
+}
+
+function resolveCardStatus(
+  item: HomeProductCard
+): 'in_vault' | 'available' | 'reserved' | 'sold' | 'queued' | 'processing' | 'failed' {
+  if (item.queue_status !== 'ready') return item.queue_status;
+  const inv = item.inventory_status ?? item.attributes?.inventory_status;
+  if (inv === 'in_vault') return 'in_vault';
+  return item.sale_status;
+}
+
+function formatCardPrice(item: HomeProductCard): string {
+  if (item.queue_status === 'queued' || item.queue_status === 'processing') {
+    return 'Đang xử lý...';
+  }
+  if (item.listed_price && item.listed_price > 0) {
+    return `${item.listed_price.toLocaleString('vi-VN')}đ`;
+  }
+  if (item.suggested_price_min && item.suggested_price_min > 0) {
+    return `TK: ${item.suggested_price_min.toLocaleString('vi-VN')}đ`;
+  }
+  return 'Chờ định giá';
 }
 
 export function SellerHomeFeed({
@@ -128,6 +152,25 @@ export function SellerHomeFeed({
   const [printDrawerOpen, setPrintDrawerOpen] = useState(false);
   const [selectedPrintIds, setSelectedPrintIds] = useState<string[]>([]);
   const { pendingCount, latestReady, dismissReady } = useQueueRealtime(userId, username);
+
+  // Live transition from "Đang xử lý" -> "Mới nhập · Private" when queue worker finishes!
+  useEffect(() => {
+    if (!latestReady) return;
+    let cancelled = false;
+    void fetch(`/api/products/${latestReady.productId}`)
+      .then((r) => r.json())
+      .then((json: { ok?: boolean; product?: HomeProductCard }) => {
+        if (!cancelled && json.ok && json.product) {
+          setProducts((prev) =>
+            prev.map((p) => (p.id === json.product!.id ? { ...p, ...json.product! } : p))
+          );
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [latestReady]);
 
   const printableProducts = products.filter((p) => p.queue_status === 'ready');
 
@@ -328,10 +371,10 @@ export function SellerHomeFeed({
                   key={item.id}
                   id={item.id}
                   title={item.title}
-                  fallbackTitle="Đang phân tích..."
-                  priceText={formatVnd(item.listed_price)}
+                  fallbackTitle="Đang xử lý..."
+                  priceText={formatCardPrice(item)}
                   conditionPercent={item.condition_percent}
-                  status={item.queue_status === 'ready' ? item.sale_status : item.queue_status}
+                  status={resolveCardStatus(item)}
                   images={item.images}
                   onSelect={handleSelectCard}
                 />
@@ -355,6 +398,8 @@ export function SellerHomeFeed({
                     title: updated.title,
                     listed_price: updated.listed_price,
                     sale_status: updated.sale_status,
+                    inventory_status: updated.inventory_status,
+                    attributes: updated.attributes,
                     condition_percent: updated.condition_percent,
                   }
                 : p

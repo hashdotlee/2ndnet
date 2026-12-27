@@ -11,7 +11,7 @@ import { useWebSearchSetting } from '@/hooks/useWebSearchSetting';
 import { usePostingStrategySetting } from '@/hooks/usePostingStrategySetting';
 import { CAPTURE_PROVINCE_KEY, detectCurrentProvince, getSavedProvince } from '@/lib/location';
 import { createThumbnailWebP } from '@/lib/image-compressor';
-import { GROUP_ITEMS_KEY, GROUP_POST_KEY, parseGroupItems } from '@/lib/group-items';
+import { GROUP_ITEMS_KEY, GROUP_POST_KEY } from '@/lib/group-items';
 import { SettingsMenuButton } from '@/components/features/settings/SettingsMenuButton';
 import type { AttributeDefinition } from '@/schemas/category.schema';
 import type { ProductAnalysisResult } from '@/schemas/product.schema';
@@ -113,48 +113,46 @@ export function CameraWorkspace({
   }
 
   async function runAnalyze(files: File[]) {
+    if (files.length === 0 || status === 'analyzing') return;
     setPendingFiles(files);
     setStatus('analyzing');
     setErrorMessage(null);
-    setTopPercent(48);
-
-    const fd = new FormData();
-    fd.append('webSearch', String(canWebSearch && webSearchEnabled));
-    fd.append('mode', captureMode);
-    fd.append('pricingScenario', strategyConfig.pricingScenario);
-    fd.append('captionStyle', strategyConfig.captionStyle);
-    files.forEach((f) => fd.append('images', f));
 
     try {
-      const res = await fetch('/api/ai/analyze', { method: 'POST', body: fd });
-      const raw = await res.text();
-      const json = raw
-        ? (JSON.parse(raw) as {
-            ok?: boolean;
-            analysis?: ProductAnalysisResult;
-            definitions?: AttributeDefinition[];
-            message?: string;
-          })
-        : null;
+      const resolvedProvince = captureProvince ?? (await detectCurrentProvince());
+      const fd = new FormData();
+      fd.append('webSearch', String(canWebSearch && webSearchEnabled));
+      fd.append('mode', captureMode);
+      fd.append('pricingScenario', strategyConfig.pricingScenario);
+      fd.append('captionStyle', strategyConfig.captionStyle);
+      if (resolvedProvince) fd.append('captureProvince', resolvedProvince);
+      files.forEach((f) => fd.append('images', f));
 
-      if (!res.ok || !json?.ok || !json.analysis) {
-        throw new Error(json?.message ?? `Lỗi phân tích (HTTP ${res.status}).`);
-      }
-
-      const nextDraft = toDraft(json.analysis, null);
-      if (captureMode === 'group') {
-        const items = parseGroupItems(nextDraft.attributes);
-        if (items.length > 0) {
-          nextDraft.quantity = items.length;
+      if (files[0]) {
+        try {
+          const thumb = await createThumbnailWebP(files[0]);
+          fd.append('thumbnail', thumb);
+        } catch {
+          // Non-blocking fallback
         }
       }
-      setDraft(nextDraft);
-      setDefinitions(json.definitions ?? []);
-      setStatus('ready');
-      setTopPercent(60);
+
+      const res = await fetch('/api/products/enqueue', { method: 'POST', body: fd });
+      const raw = await res.text();
+      const json = raw
+        ? (JSON.parse(raw) as { ok?: boolean; productId?: string; message?: string })
+        : null;
+
+      if (!res.ok || !json?.ok) {
+        throw new Error(json?.message ?? `Không đẩy được vào hàng đợi (HTTP ${res.status}).`);
+      }
+
+      router.push('/');
+      router.refresh();
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Lỗi kết nối.');
       setStatus('failed');
+      setTopPercent(48);
     }
   }
 

@@ -13,6 +13,7 @@ const updateProductSchema = z.object({
   listed_price: z.number().int().nonnegative().nullable().optional(),
   quantity: z.number().int().min(0).optional(),
   sale_status: saleStatusSchema.optional(),
+  inventory_status: z.enum(['in_vault', 'listed', 'reserved', 'sold', 'archived']).optional(),
   sold_price: z.number().int().nonnegative().nullable().optional(),
   ai_caption: z.string().max(2000).optional(),
   attributes: z.record(z.string(), productAttributeValueSchema).optional(),
@@ -80,13 +81,27 @@ export async function PATCH(
     updatePayload.sold_price = null;
   }
 
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from('products')
     .update(updatePayload)
     .eq('id', id)
     .eq('seller_id', user.id)
     .select('*')
     .single();
+
+  if (error && error.message.toLowerCase().includes('inventory_status')) {
+    const fallbackPayload = { ...updatePayload };
+    delete fallbackPayload.inventory_status;
+    const retry = await supabase
+      .from('products')
+      .update(fallbackPayload)
+      .eq('id', id)
+      .eq('seller_id', user.id)
+      .select('*')
+      .single();
+    data = retry.data;
+    error = retry.error;
+  }
 
   if (error || !data) {
     return NextResponse.json({ ok: false, message: error?.message ?? 'Cập nhật thất bại.' }, { status: 500 });
