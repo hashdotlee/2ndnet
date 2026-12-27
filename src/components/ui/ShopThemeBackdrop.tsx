@@ -127,8 +127,8 @@ export function ShopThemeBackdrop({
       if (!el) return;
       const scrollY = window.scrollY || 0;
       const translateY = Math.min(90, scrollY * 0.16);
-      const scale = 1.06 + Math.min(0.1, scrollY * 0.00012);
-      const opacity = Math.max(0.24, 0.42 - Math.min(0.18, scrollY * 0.00018));
+      const scale = 1.04 + Math.min(0.08, scrollY * 0.0001);
+      const opacity = Math.max(0.72, 0.9 - Math.min(0.18, scrollY * 0.00015));
       el.style.transform = `translate3d(0, ${-translateY.toFixed(1)}px, 0) scale(${scale.toFixed(3)})`;
       el.style.opacity = opacity.toFixed(3);
     }
@@ -150,7 +150,7 @@ export function ShopThemeBackdrop({
   if (!bannerUrl) return null;
 
   const [r, g, b] = primaryRgb;
-  const gradientOverlay = `radial-gradient(ellipse 90% 55% at 50% 0%, rgba(${r}, ${g}, ${b}, 0.28) 0%, rgba(${r}, ${g}, ${b}, 0.08) 45%, transparent 78%), linear-gradient(180deg, rgba(15, 15, 18, 0.36) 0%, rgba(${r}, ${g}, ${b}, 0.12) 38%, rgba(15, 15, 18, 0.68) 78%, rgba(15, 15, 18, 0.84) 100%)`;
+  const gradientOverlay = `radial-gradient(ellipse 95% 55% at 50% 0%, rgba(${r}, ${g}, ${b}, 0.22) 0%, transparent 70%), linear-gradient(180deg, rgba(12, 12, 16, 0.24) 0%, rgba(${r}, ${g}, ${b}, 0.08) 45%, rgba(12, 12, 16, 0.34) 100%)`;
 
   return (
     <div
@@ -167,8 +167,8 @@ export function ShopThemeBackdrop({
           const sampled = extractDominantRgb(e.currentTarget);
           if (sampled) setPrimaryRgb(sampled);
         }}
-        className="h-[115%] w-full object-cover blur-[1px] will-change-transform"
-        style={{ opacity: 0.42, transform: 'translate3d(0, 0, 0) scale(1.06)' }}
+        className="h-[115%] w-full object-cover will-change-transform"
+        style={{ opacity: 0.9, transform: 'translate3d(0, 0, 0) scale(1.04)' }}
       />
       <div className="absolute inset-0" style={{ background: gradientOverlay }} />
     </div>
