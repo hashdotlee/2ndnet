@@ -62,7 +62,7 @@ export function SettingsMenuButton({
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Mở cài đặt"
-        className="flex h-[var(--touch-target)] w-[var(--touch-target)] items-center justify-center rounded-full bg-[var(--bg-elevated)] text-[var(--text-primary)] active:scale-95"
+        className="flex h-[var(--touch-target)] w-[var(--touch-target)] items-center justify-center rounded-full bg-[var(--bg-elevated)] text-white active:scale-95"
       >
         <Settings className="h-5 w-5" />
       </button>

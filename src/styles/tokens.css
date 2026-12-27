@@ -1,12 +1,12 @@
 :root {
-  /* 1. Color Palette - Smooth Editorial Light Theme & Emerald Accent */
-  --bg-canvas: #f8f7f4;
-  --bg-surface: rgba(255, 255, 255, 0.88);
-  --bg-elevated: #f0efe9;
-  --bg-overlay: rgba(24, 24, 27, 0.72);
+  /* 1. Color Palette - Sleek Charcoal & Warm Emerald Accent */
+  --bg-canvas: #0f0f12;
+  --bg-surface: #18181d;
+  --bg-elevated: #23232b;
+  --bg-overlay: rgba(15, 15, 18, 0.72);
 
-  --text-primary: #18181b;
-  --text-secondary: #52525b;
+  --text-primary: #f5f5f7;
+  --text-secondary: #a1a1aa;
   --text-muted: #71717a;
 
   --accent-primary: #10b981;
@@ -17,7 +17,7 @@
   --status-reserved: #f59e0b;
   --status-sold: #ef4444;
   --status-queued: #3b82f6;
-  --border-subtle: rgba(24, 24, 27, 0.09);
+  --border-subtle: rgba(255, 255, 255, 0.08);
 
   /* 2. Typography */
   --font-sans: var(--font-plus-jakarta), system-ui, -apple-system, sans-serif;
