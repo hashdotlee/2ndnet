@@ -229,7 +229,7 @@ export function SellerHomeFeed({
     <div className="flex min-h-[100dvh] flex-col pb-20">
       <QueueNotificationToast notification={latestReady} onDismiss={dismissReady} />
 
-      <header className="sticky top-0 z-20 flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/90 px-4 py-3 backdrop-blur-md">
+      <header className="sticky top-0 z-20 flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/65 px-4 py-3 backdrop-blur-md">
         <div className="min-w-0">
           <h1 className="truncate text-[var(--text-lg)] font-bold tracking-tight">
             {displayName ?? APP_CONFIG.name}

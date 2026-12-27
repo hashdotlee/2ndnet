@@ -13,7 +13,7 @@ export function AppViewport({
 }: AppViewportProps) {
   return (
     <main
-      className={`min-h-[100dvh] w-full bg-[var(--bg-canvas)] text-[var(--text-primary)] overflow-x-hidden ${
+      className={`min-h-[100dvh] w-full bg-transparent text-[var(--text-primary)] overflow-x-hidden ${
         constrained ? 'mx-auto max-w-[480px]' : ''
       } ${className}`}
     >
