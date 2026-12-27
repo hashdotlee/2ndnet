@@ -5,11 +5,10 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   BarChart3,
-  Compass,
+  FolderKanban,
   LayoutGrid,
   MessageSquareText,
   Plus,
-  Store,
   User,
   X,
 } from 'lucide-react';
@@ -22,13 +21,9 @@ export function BottomNav({ isAuthenticated }: BottomNavProps) {
   const pathname = usePathname();
   const [expanded, setExpanded] = useState(false);
 
-  const isExplore = pathname === '/graph';
+  const isHome = pathname === '/';
   const isChat = pathname === '/chat';
   const isDashboard = pathname === '/dashboard';
-
-  // Toggle between Storefront (/) and Explore (/graph)
-  const switchViewHref = isExplore ? '/' : '/graph';
-  const switchViewLabel = isExplore ? 'Gian hàng' : 'Đổi view';
 
   return (
     <>
@@ -61,19 +56,29 @@ export function BottomNav({ isAuthenticated }: BottomNavProps) {
         <div className="pointer-events-auto absolute right-4 bottom-0 flex flex-col items-end gap-2.5">
           {expanded && isAuthenticated && (
             <div className="flex flex-col items-end gap-2 pb-1">
-              <Link
-                href={switchViewHref}
-                prefetch
-                onClick={() => setExpanded(false)}
-                className="inline-flex h-11 items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/95 px-4 text-[13px] font-semibold text-white shadow-lg backdrop-blur-md transition-transform active:scale-95"
-              >
-                {isExplore ? (
-                  <Store className="h-4 w-4 text-[var(--accent-primary)]" />
-                ) : (
-                  <Compass className="h-4 w-4 text-[var(--accent-primary)]" />
-                )}
-                <span>{switchViewLabel}</span>
-              </Link>
+              {isHome ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    window.dispatchEvent(new Event('2handnet-toggle-home-view'));
+                    setExpanded(false);
+                  }}
+                  className="inline-flex h-11 items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/95 px-4 text-[13px] font-semibold text-white shadow-lg backdrop-blur-md transition-transform active:scale-95"
+                >
+                  <FolderKanban className="h-4 w-4 text-[var(--accent-primary)]" />
+                  <span>Đổi view (List / Thư mục)</span>
+                </button>
+              ) : (
+                <Link
+                  href="/"
+                  prefetch
+                  onClick={() => setExpanded(false)}
+                  className="inline-flex h-11 items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/95 px-4 text-[13px] font-semibold text-white shadow-lg backdrop-blur-md transition-transform active:scale-95"
+                >
+                  <FolderKanban className="h-4 w-4 text-[var(--accent-primary)]" />
+                  <span>Gian hàng</span>
+                </Link>
+              )}
 
               <Link
                 href="/chat"

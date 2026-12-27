@@ -1,8 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Plus, Printer, Share2, Check } from 'lucide-react';
+import { ArrowLeft, Folder, Plus, Printer, Share2, Check } from 'lucide-react';
 import { APP_CONFIG } from '@/config/app.config';
 import type { PlanId } from '@/config/plans.config';
 import { openPrintableBatchTags } from '@/lib/print-tag';
@@ -25,11 +25,13 @@ import { SettingsMenuButton } from '@/components/features/settings/SettingsMenuB
 export interface HomeProductCard {
   id: string;
   title: string | null;
+  category_slug?: string | null;
   listed_price: number | null;
   condition_percent: number | null;
   queue_status: 'queued' | 'processing' | 'ready' | 'failed';
   sale_status: 'available' | 'reserved' | 'sold';
   images: SlideshowImage[];
+  attributes?: Record<string, string | number | string[]> | null;
 }
 
 interface SellerHomeFeedProps {
@@ -40,6 +42,7 @@ interface SellerHomeFeedProps {
   displayName: string | null;
   products: HomeProductCard[];
   initialEditId?: string | null;
+  initialViewMode?: 'list' | 'folder';
 }
 
 function formatVnd(amount: number | null): string {
@@ -55,9 +58,60 @@ export function SellerHomeFeed({
   displayName,
   products: initialProducts,
   initialEditId = null,
+  initialViewMode = 'list',
 }: SellerHomeFeedProps) {
   const [products, setProducts] = useState<HomeProductCard[]>(initialProducts);
+  const [viewMode, setViewMode] = useState<'list' | 'folder'>(initialViewMode);
+  const [folderBy, setFolderBy] = useState<'zone' | 'category'>('zone');
+  const [activeFolderKey, setActiveFolderKey] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(initialEditId);
+
+  useEffect(() => {
+    function handleToggleView() {
+      setViewMode((prev) => (prev === 'list' ? 'folder' : 'list'));
+      setActiveFolderKey(null);
+    }
+    window.addEventListener('2handnet-toggle-home-view', handleToggleView);
+    return () => {
+      window.removeEventListener('2handnet-toggle-home-view', handleToggleView);
+    };
+  }, []);
+
+  const folders = useMemo(() => {
+    const map = new Map<
+      string,
+      { key: string; label: string; items: HomeProductCard[]; totalValue: number }
+    >();
+    for (const item of products) {
+      const zone =
+        typeof item.attributes?.zone_code === 'string' && item.attributes.zone_code
+          ? item.attributes.zone_code
+          : null;
+      const key =
+        folderBy === 'zone'
+          ? (zone ?? 'unassigned')
+          : (item.category_slug ?? 'other');
+      const label =
+        folderBy === 'zone'
+          ? zone
+            ? `Khu ${zone}`
+            : 'Chưa gán khu'
+          : (item.category_slug ?? 'Đồ khác');
+      const existing = map.get(key) ?? { key, label, items: [], totalValue: 0 };
+      existing.items.push(item);
+      existing.totalValue += item.listed_price ?? 0;
+      map.set(key, existing);
+    }
+    return Array.from(map.values()).sort((a, b) => b.items.length - a.items.length);
+  }, [products, folderBy]);
+
+  const activeFolder = useMemo(
+    () => folders.find((f) => f.key === activeFolderKey) ?? null,
+    [folders, activeFolderKey]
+  );
+
+  const visibleProducts =
+    viewMode === 'folder' && activeFolder ? activeFolder.items : products;
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [copiedShop, setCopiedShop] = useState(false);
   const [printDrawerOpen, setPrintDrawerOpen] = useState(false);
@@ -166,9 +220,99 @@ export function SellerHomeFeed({
               Chưa có món đồ nào trên kệ
             </p>
           </div>
+        ) : viewMode === 'folder' && !activeFolder ? (
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2 px-1">
+              <div className="inline-flex rounded-full bg-[var(--bg-elevated)] p-0.5 text-[12px] font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setFolderBy('zone')}
+                  className={`rounded-full px-3 py-1 transition-colors ${
+                    folderBy === 'zone'
+                      ? 'bg-[var(--accent-primary)] text-white'
+                      : 'text-[var(--text-secondary)]'
+                  }`}
+                >
+                  Theo Khu vực
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFolderBy('category')}
+                  className={`rounded-full px-3 py-1 transition-colors ${
+                    folderBy === 'category'
+                      ? 'bg-[var(--accent-primary)] text-white'
+                      : 'text-[var(--text-secondary)]'
+                  }`}
+                >
+                  Theo Loại đồ
+                </button>
+              </div>
+              <span className="text-[12px] text-[var(--text-secondary)]">
+                {folders.length} thư mục
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              {folders.map((folder) => {
+                const thumbs = folder.items
+                  .map((i) => i.images?.[0]?.url)
+                  .filter((u): u is string => Boolean(u))
+                  .slice(0, 4);
+                return (
+                  <button
+                    key={folder.key}
+                    type="button"
+                    onClick={() => setActiveFolderKey(folder.key)}
+                    className="flex flex-col overflow-hidden rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-left active:scale-[0.98]"
+                  >
+                    <div className="relative grid h-28 w-full grid-cols-2 grid-rows-2 gap-0.5 bg-[var(--bg-elevated)]">
+                      {[0, 1, 2, 3].map((slot) =>
+                        thumbs[slot] ? (
+                          /* eslint-disable-next-line @next/next/no-img-element */
+                          <img
+                            key={slot}
+                            src={thumbs[slot]}
+                            alt=""
+                            loading="lazy"
+                            decoding="async"
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <div key={slot} className="bg-white/[0.03]" />
+                        )
+                      )}
+                      <span className="absolute top-2 right-2 rounded-full bg-black/70 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur-sm">
+                        {folder.items.length} món
+                      </span>
+                    </div>
+                    <div className="p-2.5">
+                      <p className="flex items-center gap-1.5 truncate text-[13.5px] font-bold text-white">
+                        <Folder className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+                        <span className="truncate">{folder.label}</span>
+                      </p>
+                      <p className="mt-0.5 text-[11.5px] font-semibold text-[var(--accent-primary)]">
+                        {formatVnd(folder.totalValue)}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         ) : (
-          <div className="grid grid-cols-2 gap-2">
-            {products.map((item) => (
+          <div className="space-y-2">
+            {viewMode === 'folder' && activeFolder && (
+              <button
+                type="button"
+                onClick={() => setActiveFolderKey(null)}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1.5 text-[12px] font-semibold text-white active:scale-95"
+              >
+                <ArrowLeft className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                Tất cả thư mục · {activeFolder.label} ({activeFolder.items.length})
+              </button>
+            )}
+            <div className="grid grid-cols-2 gap-2">
+              {visibleProducts.map((item) => (
               <article
                 key={item.id}
                 onClick={() => setSelectedId(item.id)}
@@ -207,6 +351,7 @@ export function SellerHomeFeed({
                 </div>
               </article>
             ))}
+            </div>
           </div>
         )}
       </section>
