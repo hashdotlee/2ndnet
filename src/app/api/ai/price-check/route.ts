@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { checkDailyAiQuota } from '@/lib/rate-limit';
 import { getEffectiveUserPlan } from '@/services/plans';
 import { researchMarketPrice } from '@/services/price-research';
 
@@ -33,6 +34,14 @@ export async function POST(request: Request) {
     const parsed = requestSchema.safeParse(await request.json());
     if (!parsed.success) {
       return NextResponse.json({ ok: false, message: 'Thiếu tên sản phẩm để tra giá.' }, { status: 400 });
+    }
+
+    const quota = await checkDailyAiQuota(supabase, user.id);
+    if (!quota.allowed) {
+      return NextResponse.json(
+        { ok: false, message: `Bạn đã đạt giới hạn ${quota.limit} lượt AI hôm nay.` },
+        { status: 429 }
+      );
     }
 
     const result = await researchMarketPrice({

@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { invalidateSellerStorefrontCache } from '@/lib/cache-tags';
+import { deletePublicObjects } from '@/lib/storage';
 import { productAttributeValueSchema, saleStatusSchema } from '@/schemas/product.schema';
 
 const updateProductSchema = z.object({
@@ -90,6 +92,7 @@ export async function PATCH(
     return NextResponse.json({ ok: false, message: error?.message ?? 'Cập nhật thất bại.' }, { status: 500 });
   }
 
+  await invalidateSellerStorefrontCache(supabase, user.id);
   return NextResponse.json({ ok: true, product: data });
 }
 
@@ -126,7 +129,7 @@ export async function DELETE(
     : [];
 
   if (paths.length > 0) {
-    await supabase.storage.from('product-images').remove(paths);
+    await deletePublicObjects({ paths, supabaseFallback: supabase });
   }
 
   const { error } = await supabase
@@ -139,5 +142,6 @@ export async function DELETE(
     return NextResponse.json({ ok: false, message: error.message }, { status: 500 });
   }
 
+  await invalidateSellerStorefrontCache(supabase, user.id);
   return NextResponse.json({ ok: true, deletedId: id });
 }

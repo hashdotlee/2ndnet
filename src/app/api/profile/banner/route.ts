@@ -1,5 +1,8 @@
 import { NextResponse } from 'next/server';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { invalidateSellerStorefrontCache } from '@/lib/cache-tags';
+import { uploadPublicObject } from '@/lib/storage';
+import { validateUploadedImageBuffer } from '@/lib/upload-validator';
 
 export async function POST(request: Request) {
   try {
@@ -21,17 +24,17 @@ export async function POST(request: Request) {
 
     const path = `${user.id}/banner/cover-${Date.now()}.webp`;
     const buffer = Buffer.from(await file.arrayBuffer());
-
-    const { error: uploadErr } = await supabase.storage
-      .from('product-images')
-      .upload(path, buffer, { contentType: file.type || 'image/webp', upsert: true });
-
-    if (uploadErr) {
-      return NextResponse.json({ ok: false, message: uploadErr.message }, { status: 500 });
+    const check = validateUploadedImageBuffer(buffer, file.type);
+    if (!check.ok) {
+      return NextResponse.json({ ok: false, message: check.message }, { status: 400 });
     }
 
-    const { data: pub } = supabase.storage.from('product-images').getPublicUrl(path);
-    const bannerUrl = pub.publicUrl;
+    const bannerUrl = await uploadPublicObject({
+      path,
+      buffer,
+      contentType: check.mimeType,
+      supabaseFallback: supabase,
+    });
 
     const { error: updateErr } = await supabase
       .from('profiles')
@@ -42,6 +45,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, message: updateErr.message }, { status: 500 });
     }
 
+    await invalidateSellerStorefrontCache(supabase, user.id);
     return NextResponse.json({ ok: true, bannerUrl });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Không thể tải ảnh nền lên.';

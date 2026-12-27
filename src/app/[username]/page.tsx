@@ -1,7 +1,10 @@
+import { cache } from 'react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { APP_CONFIG } from '@/config/app.config';
+import { getStorefrontUpstashKey } from '@/lib/cache-tags';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { upstashGetJson, upstashSetJson } from '@/lib/upstash';
 import { formatVnd } from '@/lib/links';
 import { buildStorefrontJsonLd } from '@/lib/jsonld';
 import { StorefrontGallery } from '@/components/features/storefront/StorefrontGallery';
@@ -16,7 +19,18 @@ interface PageProps {
   searchParams: Promise<{ item?: string }>;
 }
 
-async function loadStorefront(username: string) {
+interface StorefrontDataPayload {
+  seller: PublicSeller;
+  products: PublicProduct[];
+  categoryNames: Record<string, string>;
+  schemaLabels: Record<string, AttributeDefinition[]>;
+}
+
+const loadStorefront = cache(async (username: string): Promise<StorefrontDataPayload | null> => {
+  const redisKey = getStorefrontUpstashKey(username);
+  const cached = await upstashGetJson<StorefrontDataPayload>(redisKey);
+  if (cached) return cached;
+
   const supabase = await createSupabaseServerClient();
   if (!supabase) return null;
 
@@ -57,13 +71,15 @@ async function loadStorefront(username: string) {
     schemaLabels[row.slug] = row.attribute_definitions ?? [];
   });
 
-  return {
+  const payload: StorefrontDataPayload = {
     seller: seller as PublicSeller,
     products: publicProducts,
     categoryNames,
     schemaLabels,
   };
-}
+  await upstashSetJson(redisKey, payload, 600);
+  return payload;
+});
 
 export async function generateMetadata({ params, searchParams }: PageProps): Promise<Metadata> {
   const { username } = await params;

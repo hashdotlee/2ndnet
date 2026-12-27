@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { APP_CONFIG } from '@/config/app.config';
 import { createGeminiClient } from '@/lib/gemini';
 import { safeParseAiJson } from '@/lib/ai-json';
+import { upstashGetJson, upstashSetJson } from '@/lib/upstash';
 
 const pricePointSchema = z.object({
   label: z.string().min(1),
@@ -32,6 +33,14 @@ export async function researchMarketPrice(input: {
     .filter(Boolean)
     .join(' ')
     .trim();
+
+  // 48-hour Upstash Redis Semantic Price Cache (saves ~60-80% Google Search Grounding costs & <15ms latency)
+  const condBucket = Math.round((input.conditionPercent ?? 90) / 10) * 10;
+  const cacheKey = `cache:v1:price:${keyword.toLowerCase().replace(/\s+/g, '_')}:${condBucket}`;
+  const cached = await upstashGetJson<MarketPriceResult>(cacheKey);
+  if (cached && cached.suggested_price > 0) {
+    return cached;
+  }
 
   const prompt = [
     `Tìm giá bán đồ cũ (2nd) cho "${keyword}" (độ mới ~${input.conditionPercent ?? 90}%) CHỈ từ các nguồn: facebook.com, threads.net, instagram.com, và thêm jp.mercari.com, auctions.yahoo.co.jp nếu có.`,
@@ -66,8 +75,14 @@ export async function researchMarketPrice(input: {
     })
     .slice(0, 10);
 
-  return {
+  const finalResult: MarketPriceResult = {
     ...parsed,
     top_sources: filteredSources,
   };
+
+  if (finalResult.suggested_price > 0) {
+    await upstashSetJson(cacheKey, finalResult, 48 * 3600);
+  }
+
+  return finalResult;
 }

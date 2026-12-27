@@ -18,6 +18,11 @@ import {
   type PricingScenario,
 } from '@/lib/posting-strategy';
 import { createGeminiClient } from '@/lib/gemini';
+import {
+  invalidateSchemaCatalogCache,
+  SCHEMA_UPSTASH_KEY,
+} from '@/lib/cache-tags';
+import { upstashGetJson, upstashSetJson } from '@/lib/upstash';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import {
   attributeDefinitionSchema,
@@ -86,11 +91,20 @@ export interface AnalysisWithSchema {
 }
 
 async function loadSchemaCatalog() {
+  const cached = await upstashGetJson<CategorySchema[]>(SCHEMA_UPSTASH_KEY);
+  if (Array.isArray(cached) && cached.length > 0) {
+    return cached;
+  }
+
   const supabase = createSupabaseAdminClient();
   const { data: existingSchemas } = await supabase
     .from('category_schemas')
     .select('slug, display_name, attribute_definitions, recommended_shots, version');
-  return (existingSchemas ?? []) as CategorySchema[];
+  const list = (existingSchemas ?? []) as CategorySchema[];
+  if (list.length > 0) {
+    await upstashSetJson(SCHEMA_UPSTASH_KEY, list, 3600);
+  }
+  return list;
 }
 
 function mergeDefinitions(
@@ -187,6 +201,7 @@ async function finalizeAnalysis(
         p_new_attributes: discoveredDefs,
         p_new_shots: parsed.new_recommended_shots,
       });
+      await invalidateSchemaCatalogCache();
       const row = upserted as { attribute_definitions?: AttributeDefinition[] } | null;
       if (row?.attribute_definitions) {
         definitions = row.attribute_definitions;

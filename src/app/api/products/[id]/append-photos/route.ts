@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { inngest } from '@/lib/inngest';
+import { invalidateSellerStorefrontCache } from '@/lib/cache-tags';
+import { uploadPublicObject } from '@/lib/storage';
+import { validateUploadedImageBuffer } from '@/lib/upload-validator';
 import { UI_CONFIG } from '@/config/ui.config';
 import type { ProductImage } from '@/schemas/product.schema';
 
@@ -48,12 +51,15 @@ export async function POST(
       const seq = currentImages.length + idx + 1;
       const path = `${user.id}/${id}/${seq}-${Date.now()}.webp`;
       const buffer = Buffer.from(await file.arrayBuffer());
-      const { error } = await supabase.storage
-        .from('product-images')
-        .upload(path, buffer, { contentType: file.type || 'image/webp', upsert: true });
-      if (error) throw new Error(error.message);
-      const { data: pub } = supabase.storage.from('product-images').getPublicUrl(path);
-      return { id: `img_${seq}`, path, url: pub.publicUrl, shot_id: shotId };
+      const check = validateUploadedImageBuffer(buffer, file.type);
+      if (!check.ok) throw new Error(check.message);
+      const url = await uploadPublicObject({
+        path,
+        buffer,
+        contentType: check.mimeType,
+        supabaseFallback: supabase,
+      });
+      return { id: `img_${seq}`, path, url, shot_id: shotId };
     })
   );
 
@@ -68,6 +74,10 @@ export async function POST(
     return NextResponse.json({ ok: false, message: updateError.message }, { status: 500 });
   }
 
-  await inngest.send({ name: 'product/analyze.requested', data: { productId: id } });
+  await invalidateSellerStorefrontCache(supabase, user.id);
+  await inngest.send({
+    name: 'product/analyze.requested',
+    data: { productId: id, sellerId: user.id },
+  });
   return NextResponse.json({ ok: true, images: nextImages }, { status: 202 });
 }

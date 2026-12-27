@@ -4,6 +4,7 @@ import { checkDailyAiQuota } from '@/lib/rate-limit';
 import { getEffectiveUserPlan } from '@/services/plans';
 import { analyzeProductImagesWithSchema } from '@/services/ai-analyzer';
 import { analyzeGroupImages } from '@/services/group-analyzer';
+import { validateUploadedImageBuffer } from '@/lib/upload-validator';
 import type { CaptionStyle, PricingScenario } from '@/lib/posting-strategy';
 import { UI_CONFIG } from '@/config/ui.config';
 
@@ -38,10 +39,15 @@ export async function POST(request: Request) {
     }
 
     const inlineImages = await Promise.all(
-      files.map(async (file) => ({
-        base64: Buffer.from(await file.arrayBuffer()).toString('base64'),
-        mimeType: file.type || 'image/webp',
-      }))
+      files.map(async (file) => {
+        const buffer = Buffer.from(await file.arrayBuffer());
+        const check = validateUploadedImageBuffer(buffer, file.type);
+        if (!check.ok) throw new Error(check.message);
+        return {
+          base64: buffer.toString('base64'),
+          mimeType: check.mimeType,
+        };
+      })
     );
 
     const plan = await getEffectiveUserPlan(supabase, user.id);

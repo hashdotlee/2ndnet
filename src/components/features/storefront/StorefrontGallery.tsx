@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { Search } from 'lucide-react';
 import { APP_CONFIG } from '@/config/app.config';
@@ -8,17 +9,17 @@ import {
   InfoTrigger,
   LegalComplianceInfo,
   PullToRefresh,
-  SlideshowEngine,
-  StatusPill,
 } from '@/components/ui';
+import { ProductGridCard } from '@/components/ui/ProductGridCard';
 import { ShopThemeBackdrop } from '@/components/ui/ShopThemeBackdrop';
 import { formatVnd } from '@/lib/links';
 import type { AttributeDefinition } from '@/schemas/category.schema';
-import {
-  ShortsReelsFeed,
-  type PublicProduct,
-  type PublicSeller,
-} from './ShortsReelsFeed';
+import type { PublicProduct, PublicSeller } from './ShortsReelsFeed';
+
+const ShortsReelsFeed = dynamic(
+  () => import('./ShortsReelsFeed').then((m) => m.ShortsReelsFeed),
+  { ssr: false }
+);
 
 interface StorefrontGalleryProps {
   seller: PublicSeller;
@@ -40,8 +41,11 @@ export function StorefrontGallery({
   const [query, setQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [onlyAvailable, setOnlyAvailable] = useState(false);
-  const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [reelsProductId, setReelsProductId] = useState<string | null>(initialItemId);
+
+  const handleSelectReels = useCallback((id: string) => {
+    setReelsProductId(id);
+  }, []);
 
   const categories = useMemo(() => {
     const slugs = new Set(
@@ -180,41 +184,16 @@ export function StorefrontGallery({
         ) : (
           <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
             {filtered.map((item) => (
-              <article
+              <ProductGridCard
                 key={item.id}
-                onClick={() => setReelsProductId(item.id)}
-                onMouseEnter={() => setHoveredId(item.id)}
-                onMouseLeave={() => setHoveredId(null)}
-                onTouchStart={() => setHoveredId(item.id)}
-                onTouchEnd={() => setHoveredId(null)}
-                className="relative aspect-[3/4] cursor-pointer overflow-hidden rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
-              >
-                <SlideshowEngine
-                  images={item.images}
-                  mode="card"
-                  active={hoveredId === item.id}
-                />
-
-                <div className="pointer-events-none absolute top-2 left-2 z-10">
-                  <StatusPill status={item.sale_status} />
-                </div>
-
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent p-2.5 pt-8">
-                  <p className="truncate text-[var(--text-sm)] font-semibold text-[var(--text-primary)]">
-                    {item.title ?? 'Sản phẩm 2nd'}
-                  </p>
-                  <div className="mt-0.5 flex items-center justify-between gap-1">
-                    <span className="text-[var(--text-base)] font-bold text-[var(--accent-primary)]">
-                      {formatVnd(item.listed_price)}
-                    </span>
-                    {item.condition_percent !== null && (
-                      <span className="text-[var(--text-xs)] font-medium text-[var(--text-secondary)]">
-                        {item.condition_percent}%
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </article>
+                id={item.id}
+                title={item.title}
+                priceText={formatVnd(item.listed_price)}
+                conditionPercent={item.condition_percent}
+                status={item.sale_status}
+                images={item.images}
+                onSelect={handleSelectReels}
+              />
             ))}
           </div>
         )}

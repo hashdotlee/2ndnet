@@ -3,6 +3,8 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { inngest } from '@/lib/inngest';
 import { checkDailyAiQuota } from '@/lib/rate-limit';
+import { uploadPublicObject } from '@/lib/storage';
+import { validateUploadedImageBuffer } from '@/lib/upload-validator';
 import { analyzeProductImages } from '@/services/ai-analyzer';
 import { UI_CONFIG } from '@/config/ui.config';
 
@@ -77,16 +79,17 @@ export async function POST(request: Request) {
       files.map(async (file, idx) => {
         const path = `${user.id}/${productId}/${idx + 1}.webp`;
         const buffer = Buffer.from(await file.arrayBuffer());
-        const mimeType = file.type || 'image/webp';
-        inlineImages.push({ base64: buffer.toString('base64'), mimeType });
+        const check = validateUploadedImageBuffer(buffer, file.type);
+        if (!check.ok) throw new Error(check.message);
+        inlineImages.push({ base64: buffer.toString('base64'), mimeType: check.mimeType });
 
-        const { error } = await supabase.storage
-          .from('product-images')
-          .upload(path, buffer, { contentType: mimeType, upsert: true });
-        if (error) throw new Error(`Lỗi tải ảnh: ${error.message}`);
-
-        const { data: pub } = supabase.storage.from('product-images').getPublicUrl(path);
-        return { id: `img_${idx + 1}`, path, url: pub.publicUrl };
+        const url = await uploadPublicObject({
+          path,
+          buffer,
+          contentType: check.mimeType,
+          supabaseFallback: supabase,
+        });
+        return { id: `img_${idx + 1}`, path, url };
       })
     );
 
@@ -102,7 +105,10 @@ export async function POST(request: Request) {
     }
 
     try {
-      await inngest.send({ name: 'product/analyze.requested', data: { productId } });
+      await inngest.send({
+        name: 'product/analyze.requested',
+        data: { productId, sellerId: user.id },
+      });
     } catch {
       after(async () => {
         await runFallbackAnalysis(productId, inlineImages);

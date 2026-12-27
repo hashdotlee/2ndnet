@@ -22,6 +22,10 @@ export const analyzeProductJob = inngest.createFunction(
     id: 'analyze-product-images',
     triggers: [{ event: 'product/analyze.requested' }],
     retries: 1,
+    concurrency: [
+      { limit: 8 },
+      { key: 'event.data.sellerId', limit: 2 },
+    ],
     onFailure: async ({ event, error }) => {
       const productId = String(event.data.event.data.productId ?? '');
       if (productId) {

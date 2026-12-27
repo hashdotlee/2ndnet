@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { checkDailyAiQuota } from '@/lib/rate-limit';
 import { parseNaturalLanguageProduct } from '@/services/ai-analyzer';
 
 const bodySchema = z.object({
@@ -35,6 +36,19 @@ export async function POST(request: Request) {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) {
       return NextResponse.json({ ok: false, message: 'Vui lòng đăng nhập trước.' }, { status: 401 });
+    }
+
+    const quota = await checkDailyAiQuota(supabase, user.id);
+    if (!quota.allowed) {
+      return NextResponse.json(
+        {
+          ok: false,
+          message: quota.burstBlocked
+            ? 'Thao tác quá nhanh, vui lòng chờ ít giây.'
+            : `Bạn đã dùng hết ${quota.limit} lượt AI hôm nay.`,
+        },
+        { status: 429 }
+      );
     }
 
     const parsed = bodySchema.safeParse(await request.json());

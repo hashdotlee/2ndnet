@@ -1,14 +1,15 @@
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { invalidateSellerStorefrontCache } from '@/lib/cache-tags';
+import { inngest } from '@/lib/inngest';
+import { deletePublicObjects, uploadPublicObject } from '@/lib/storage';
+import { validateUploadedImageBuffer } from '@/lib/upload-validator';
+import { runPostPublishEnrichment } from '@/inngest/functions/post-publish-enrich';
 import { checkMonthlyPostQuota } from '@/services/plans';
 import { UI_CONFIG } from '@/config/ui.config';
 import { productAttributeValueSchema } from '@/schemas/product.schema';
 import { recommendedShotSchema } from '@/schemas/category.schema';
-import {
-  buildProductEmbeddingDocument,
-  generateTextEmbedding768,
-} from '@/services/embeddings';
 
 const publishPayloadSchema = z.object({
   category_slug: z.string().regex(/^[a-z0-9-]+$/).nullable().optional(),
@@ -82,12 +83,18 @@ export async function POST(request: Request) {
     if (thumbEntry instanceof File) {
       const thumbPath = `${user.id}/${productId}/thumb.webp`;
       const thumbBuf = Buffer.from(await thumbEntry.arrayBuffer());
-      const { error: thumbErr } = await supabase.storage
-        .from('product-images')
-        .upload(thumbPath, thumbBuf, { contentType: 'image/webp', upsert: true });
-      if (!thumbErr) {
-        const { data: pubThumb } = supabase.storage.from('product-images').getPublicUrl(thumbPath);
-        thumbPublicUrl = pubThumb.publicUrl;
+      const thumbCheck = validateUploadedImageBuffer(thumbBuf, thumbEntry.type);
+      if (thumbCheck.ok) {
+        try {
+          thumbPublicUrl = await uploadPublicObject({
+            path: thumbPath,
+            buffer: thumbBuf,
+            contentType: thumbCheck.mimeType,
+            supabaseFallback: supabase,
+          });
+        } catch {
+          thumbPublicUrl = null;
+        }
       }
     }
 
@@ -95,15 +102,18 @@ export async function POST(request: Request) {
       files.map(async (file, idx) => {
         const path = `${user.id}/${productId}/${idx + 1}.webp`;
         const buffer = Buffer.from(await file.arrayBuffer());
-        const { error } = await supabase.storage
-          .from('product-images')
-          .upload(path, buffer, { contentType: file.type || 'image/webp', upsert: true });
-        if (error) throw new Error(`Lỗi tải ảnh: ${error.message}`);
-        const { data: pub } = supabase.storage.from('product-images').getPublicUrl(path);
+        const check = validateUploadedImageBuffer(buffer, file.type);
+        if (!check.ok) throw new Error(check.message);
+        const publicUrl = await uploadPublicObject({
+          path,
+          buffer,
+          contentType: check.mimeType,
+          supabaseFallback: supabase,
+        });
         return {
           id: `img_${idx + 1}`,
           path,
-          url: pub.publicUrl,
+          url: publicUrl,
           ...(idx === 0 && thumbPublicUrl ? { thumb_url: thumbPublicUrl } : {}),
         };
       })
@@ -130,16 +140,6 @@ export async function POST(request: Request) {
       ...(d.is_precious ? { is_precious: 'true' } : {}),
       ...(d.item_family ? { item_family: d.item_family } : {}),
     };
-
-    const embeddingDoc = buildProductEmbeddingDocument({
-      title: d.title,
-      brand: d.brand,
-      categorySlug: d.category_slug,
-      itemFamily: d.item_family,
-      conditionNotes: d.condition_notes,
-      attributes: mergedAttributes,
-    });
-    const embeddingVec = await generateTextEmbedding768(embeddingDoc);
 
     const baseRow = {
       id: productId,
@@ -169,7 +169,6 @@ export async function POST(request: Request) {
       is_precious: d.is_precious,
       inbound_at: new Date().toISOString(),
       item_family: d.item_family ?? null,
-      ...(embeddingVec ? { embedding: JSON.stringify(embeddingVec) } : {}),
     });
 
     // Graceful fallback if V2 migration hasn't been applied on remote DB yet
@@ -179,7 +178,10 @@ export async function POST(request: Request) {
     }
 
     if (insertError) {
-      await supabase.storage.from('product-images').remove(uploaded.map((u) => u.path));
+      await deletePublicObjects({
+        paths: uploaded.map((u) => u.path),
+        supabaseFallback: supabase,
+      });
       return NextResponse.json({ ok: false, message: insertError.message }, { status: 500 });
     }
 
@@ -197,6 +199,19 @@ export async function POST(request: Request) {
           { onConflict: 'product_id' }
         )
         .then(() => undefined, () => undefined);
+    }
+
+    // Offload vector embedding generation & cache invalidation to Inngest Queue (non-blocking <150ms response!)
+    await invalidateSellerStorefrontCache(supabase, user.id);
+    try {
+      await inngest.send({
+        name: 'product/published',
+        data: { productId, sellerId: user.id },
+      });
+    } catch {
+      after(async () => {
+        await runPostPublishEnrichment(productId, user.id);
+      });
     }
 
     return NextResponse.json({ ok: true, productId, shortCode }, { status: 201 });

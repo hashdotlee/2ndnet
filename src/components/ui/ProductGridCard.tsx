@@ -1,0 +1,71 @@
+'use client';
+
+import { memo, useState } from 'react';
+import { SlideshowEngine, type SlideshowImage } from './SlideshowEngine';
+import { StatusPill } from './StatusPill';
+
+type CardImage = SlideshowImage & { thumb_url?: string };
+
+interface ProductGridCardProps {
+  id: string;
+  title: string | null;
+  fallbackTitle?: string;
+  priceText: string;
+  conditionPercent: number | null;
+  status: 'queued' | 'processing' | 'failed' | 'available' | 'reserved' | 'sold';
+  images: CardImage[];
+  onSelect: (id: string) => void;
+}
+
+export const ProductGridCard = memo(function ProductGridCard({
+  id,
+  title,
+  fallbackTitle = 'Sản phẩm 2nd',
+  priceText,
+  conditionPercent,
+  status,
+  images,
+  onSelect,
+}: ProductGridCardProps) {
+  const [hovered, setHovered] = useState(false);
+
+  const first = images[0];
+  const idleImages: SlideshowImage[] =
+    !hovered && first
+      ? [{ ...first, url: first.thumb_url ?? first.url }]
+      : images;
+
+  return (
+    <article
+      onClick={() => onSelect(id)}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onTouchStart={() => setHovered(true)}
+      onTouchEnd={() => setHovered(false)}
+      style={{ contentVisibility: 'auto', containIntrinsicSize: '200px 270px' }}
+      className="relative aspect-[3/4] cursor-pointer overflow-hidden rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+    >
+      <SlideshowEngine images={idleImages} mode="card" active={hovered} />
+
+      <div className="pointer-events-none absolute top-2 left-2 z-10">
+        <StatusPill status={status} />
+      </div>
+
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent p-2.5 pt-8">
+        <p className="truncate text-[var(--text-sm)] font-semibold text-[var(--text-primary)]">
+          {title ?? fallbackTitle}
+        </p>
+        <div className="mt-0.5 flex items-center justify-between gap-1">
+          <span className="text-[var(--text-base)] font-bold text-[var(--accent-primary)]">
+            {priceText}
+          </span>
+          {conditionPercent !== null && (
+            <span className="text-[var(--text-xs)] font-medium text-[var(--text-secondary)]">
+              {conditionPercent}%
+            </span>
+          )}
+        </div>
+      </div>
+    </article>
+  );
+});

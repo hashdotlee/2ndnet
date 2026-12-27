@@ -1,5 +1,8 @@
 import { NextResponse } from 'next/server';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { invalidateSellerStorefrontCache } from '@/lib/cache-tags';
+import { checkDailyAiQuota } from '@/lib/rate-limit';
+import { validateUploadedImageBuffer } from '@/lib/upload-validator';
 import type { InventoryCommand } from '@/lib/inventory-types';
 import {
   evaluateCommandGuardrails,
@@ -36,9 +39,23 @@ export async function POST(request: Request) {
         return NextResponse.json({ ok: false, message: 'Thiếu ảnh gửi lên.' }, { status: 400 });
       }
 
+      const rawBuf = Buffer.from(await imageFile.arrayBuffer());
+      const check = validateUploadedImageBuffer(rawBuf, imageFile.type);
+      if (!check.ok) {
+        return NextResponse.json({ ok: false, message: check.message }, { status: 400 });
+      }
+
+      const quota = await checkDailyAiQuota(supabase, user.id);
+      if (!quota.allowed) {
+        return NextResponse.json(
+          { ok: false, message: `Bạn đã đạt giới hạn ${quota.limit} lượt AI hôm nay.` },
+          { status: 429 }
+        );
+      }
+
       const inlineImage = {
-        base64: Buffer.from(await imageFile.arrayBuffer()).toString('base64'),
-        mimeType: imageFile.type || 'image/webp',
+        base64: rawBuf.toString('base64'),
+        mimeType: check.mimeType,
       };
 
       if (intent === 'visual_search') {
@@ -93,6 +110,7 @@ export async function POST(request: Request) {
       }
 
       const exec = await executeInventoryCommand(supabase, user.id, body.executeCommand, items);
+      await invalidateSellerStorefrontCache(supabase, user.id);
       return NextResponse.json({
         ok: true,
         reply: `✅ ${exec.message}`,
@@ -105,7 +123,20 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, message: 'Vui lòng nhập nội dung.' }, { status: 400 });
     }
 
+    if (!message.startsWith('/')) {
+      const quota = await checkDailyAiQuota(supabase, user.id);
+      if (!quota.allowed) {
+        return NextResponse.json(
+          { ok: false, message: `Bạn đã đạt giới hạn ${quota.limit} lượt AI hôm nay.` },
+          { status: 429 }
+        );
+      }
+    }
+
     const turn = await processInventoryChatMessage(supabase, user.id, message, null);
+    if (turn.executedSummary) {
+      await invalidateSellerStorefrontCache(supabase, user.id);
+    }
     return NextResponse.json({ ok: true, ...turn });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Lỗi xử lý trợ lý kho.';
