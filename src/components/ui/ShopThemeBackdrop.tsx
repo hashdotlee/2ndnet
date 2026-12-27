@@ -162,7 +162,6 @@ export function ShopThemeBackdrop({
         ref={imgRef}
         src={bannerUrl}
         alt=""
-        crossOrigin="anonymous"
         onLoad={(e) => {
           const sampled = extractDominantRgb(e.currentTarget);
           if (sampled) setPrimaryRgb(sampled);
