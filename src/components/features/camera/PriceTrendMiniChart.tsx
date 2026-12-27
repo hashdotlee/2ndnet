@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ExternalLink, Loader2, Lock, TrendingUp } from 'lucide-react';
+import { ExternalLink, Loader2, Lock, RefreshCw, Search, TrendingUp } from 'lucide-react';
 import { BottomDrawer } from '@/components/ui';
 import { formatVnd } from '@/lib/links';
 import {
@@ -20,6 +20,8 @@ interface PriceTrendMiniChartProps {
   currentPrice: number | null;
   canUsePriceChart?: boolean;
   pricingScenario?: PricingScenario;
+  variant?: 'mini' | 'pill';
+  lazy?: boolean;
   onApplySuggestedPrice: (price: number) => void;
 }
 
@@ -115,49 +117,64 @@ export function PriceTrendMiniChart({
   currentPrice,
   canUsePriceChart = true,
   pricingScenario,
+  variant = 'mini',
+  lazy = false,
   onApplySuggestedPrice,
 }: PriceTrendMiniChartProps) {
   const { strategyConfig } = usePostingStrategySetting();
   const activeScenario = pricingScenario ?? strategyConfig.pricingScenario;
   const [data, setData] = useState<MarketPriceResult | null>(null);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<{ message: string; isUpgrade?: boolean } | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  useEffect(() => {
+  const fetchPriceData = useCallback(async () => {
     if (!canUsePriceChart || title.trim().length < 3) return;
-    let cancelled = false;
-
-    async function load() {
-      setLoading(true);
-      try {
-        const res = await fetch('/api/ai/price-check', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            title: title.trim(),
-            brand,
-            condition_percent: conditionPercent,
-          }),
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/ai/price-check', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: title.trim(),
+          brand,
+          condition_percent: conditionPercent,
+        }),
+      });
+      const raw = await res.text();
+      const json = raw
+        ? (JSON.parse(raw) as { ok?: boolean; data?: MarketPriceResult; message?: string })
+        : null;
+      if (res.ok && json?.ok && json.data) {
+        setData(json.data);
+      } else {
+        setError({
+          message: json?.message || 'Không thể tra cứu nguồn giá lúc này.',
+          isUpgrade: res.status === 403,
         });
-        const raw = await res.text();
-        const json = raw
-          ? (JSON.parse(raw) as { ok?: boolean; data?: MarketPriceResult })
-          : null;
-        if (!cancelled && res.ok && json?.ok && json.data) {
-          setData(json.data);
-        }
-      } catch {
-        // Non-blocking: ignore price check failure
-      } finally {
-        if (!cancelled) setLoading(false);
       }
+    } catch {
+      setError({ message: 'Lỗi kết nối khi tra cứu nguồn giá.' });
+    } finally {
+      setLoading(false);
     }
+  }, [canUsePriceChart, title, brand, conditionPercent]);
 
-    void load();
-    return () => {
-      cancelled = true;
-    };
-  }, [title, brand, conditionPercent]);
+  useEffect(() => {
+    setData(null);
+    setError(null);
+    if (!lazy) {
+      void fetchPriceData();
+    }
+  }, [lazy, fetchPriceData]);
+
+  function handleOpenDrawer() {
+    setDrawerOpen(true);
+    if (!data && !loading) {
+      void fetchPriceData();
+    }
+  }
 
   const history = data?.price_history ?? [];
   const scenarioSuggestedPrice =
@@ -175,6 +192,17 @@ export function PriceTrendMiniChart({
       : [];
 
   if (!canUsePriceChart) {
+    if (variant === 'pill') {
+      return (
+        <Link
+          href="/pricing"
+          className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white/80 hover:bg-white/15"
+        >
+          <Lock className="h-3 w-3" />
+          Xem nguồn
+        </Link>
+      );
+    }
     return (
       <Link
         href="/pricing"
@@ -186,32 +214,40 @@ export function PriceTrendMiniChart({
     );
   }
 
-  if (loading) {
-    return (
+  let triggerNode: React.ReactNode;
+  if (variant === 'pill') {
+    triggerNode = (
+      <button
+        type="button"
+        onClick={handleOpenDrawer}
+        className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-semibold text-white/90 transition-colors hover:border-[var(--accent-primary)] hover:text-white"
+      >
+        <Search className="h-3 w-3 text-[var(--accent-primary)]" />
+        Xem nguồn
+      </button>
+    );
+  } else if (loading) {
+    triggerNode = (
       <div className="flex h-[44px] w-[112px] shrink-0 items-center justify-center rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)]">
         <Loader2 className="h-4 w-4 animate-spin text-[var(--accent-primary)]" />
       </div>
     );
-  }
-
-  if (series.length < 2) {
-    return (
+  } else if (series.length < 2) {
+    triggerNode = (
       <button
         type="button"
-        onClick={() => setDrawerOpen(true)}
-        aria-label="Xem xu hướng giá"
-        className="flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-white"
+        onClick={handleOpenDrawer}
+        aria-label="Xem xu hướng giá và nguồn tham khảo"
+        className="flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-white hover:border-[var(--accent-primary)]"
       >
         <TrendingUp className="h-4 w-4" />
       </button>
     );
-  }
-
-  return (
-    <>
+  } else {
+    triggerNode = (
       <button
         type="button"
-        onClick={() => setDrawerOpen(true)}
+        onClick={handleOpenDrawer}
         aria-label="Xem chi tiết biểu đồ giá thị trường"
         className="flex h-[44px] w-[112px] shrink-0 items-center justify-center rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-1 hover:border-[var(--accent-primary)]"
       >
@@ -219,18 +255,61 @@ export function PriceTrendMiniChart({
           <SmoothCurveSvg series={series} width={104} height={36} gradientId="miniPriceGrad" />
         </div>
       </button>
+    );
+  }
+
+  return (
+    <>
+      {triggerNode}
 
       <BottomDrawer
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
-        title="Biểu đồ giá thị trường"
+        title="Chi tiết giá & Nguồn tham khảo"
       >
         <div className="space-y-4">
-          <div className="h-28 w-full rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] p-3">
-            <SmoothCurveSvg series={series} width={320} height={88} gradientId="fullPriceGrad" />
-          </div>
+          {loading && (
+            <div className="flex flex-col items-center justify-center gap-2 rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] px-4 py-8 text-center">
+              <Loader2 className="h-6 w-6 animate-spin text-[var(--accent-primary)]" />
+              <p className="text-[13px] font-medium text-[var(--text-primary)]">
+                Đang tra cứu 5–10 nguồn giá tốt nhất...
+              </p>
+              <p className="text-[11px] text-[var(--text-secondary)]">
+                Facebook · Threads · Instagram · Mercari · Yahoo
+              </p>
+            </div>
+          )}
 
-          {data && scenarioSuggestedPrice > 0 && (
+          {!loading && error && (
+            <div className="space-y-3 rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] p-4 text-center">
+              <p className="text-[13px] text-[var(--text-secondary)]">{error.message}</p>
+              {error.isUpgrade ? (
+                <Link
+                  href="/pricing"
+                  className="inline-flex min-h-[38px] items-center justify-center rounded-[var(--radius-sm)] bg-[var(--accent-primary)] px-4 text-[13px] font-semibold text-white"
+                >
+                  Xem gói nâng cấp
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void fetchPriceData()}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[var(--radius-sm)] bg-white/10 px-4 text-[13px] font-semibold text-white"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  Thử lại
+                </button>
+              )}
+            </div>
+          )}
+
+          {!loading && !error && series.length >= 2 && (
+            <div className="h-28 w-full rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] p-3">
+              <SmoothCurveSvg series={series} width={320} height={88} gradientId="fullPriceGrad" />
+            </div>
+          )}
+
+          {!loading && !error && data && scenarioSuggestedPrice > 0 && (
             <div className="flex items-center justify-between rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] p-3">
               <div>
                 <p className="text-[var(--text-xs)] text-[var(--text-secondary)]">
@@ -258,21 +337,23 @@ export function PriceTrendMiniChart({
             </div>
           )}
 
-          <div className="grid grid-cols-4 gap-1.5">
-            {series.map((p) => (
-              <div
-                key={p.label}
-                className="rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] p-2 text-center"
-              >
-                <p className="text-[var(--text-xs)] text-[var(--text-muted)]">{p.label}</p>
-                <p className="mt-0.5 text-[var(--text-xs)] font-semibold text-[var(--text-primary)]">
-                  {formatVnd(p.price)}
-                </p>
-              </div>
-            ))}
-          </div>
+          {!loading && !error && series.length > 0 && (
+            <div className="grid grid-cols-4 gap-1.5">
+              {series.map((p) => (
+                <div
+                  key={p.label}
+                  className="rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] p-2 text-center"
+                >
+                  <p className="text-[var(--text-xs)] text-[var(--text-muted)]">{p.label}</p>
+                  <p className="mt-0.5 text-[var(--text-xs)] font-semibold text-[var(--text-primary)]">
+                    {formatVnd(p.price)}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
 
-          {data && data.top_sources.length > 0 && (
+          {!loading && !error && data && data.top_sources.length > 0 && (
             <div className="space-y-1.5">
               <p className="text-[var(--text-xs)] font-semibold text-[var(--text-secondary)]">
                 Nguồn tham khảo ({data.top_sources.length}) · Facebook · Threads · Instagram · Mercari · Yahoo
@@ -308,6 +389,12 @@ export function PriceTrendMiniChart({
                   </div>
                 ))}
               </div>
+            </div>
+          )}
+
+          {!loading && !error && data && data.top_sources.length === 0 && (
+            <div className="rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] p-4 text-center text-[12px] text-[var(--text-secondary)]">
+              Chưa tìm thấy bài đăng tương đương trên Facebook, Threads, Instagram, Mercari hay Yahoo.
             </div>
           )}
         </div>

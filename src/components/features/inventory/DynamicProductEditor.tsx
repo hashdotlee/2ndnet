@@ -19,6 +19,7 @@ import {
 } from '@/lib/client-product-cache';
 import { GROUP_ITEMS_KEY, isGroupPost, parseGroupItems, serializeGroupItems } from '@/lib/group-items';
 import { GroupItemsEditor } from '@/components/features/camera/GroupItemsEditor';
+import { PriceTrendMiniChart } from '@/components/features/camera/PriceTrendMiniChart';
 import { DimensionEditorFields } from './DimensionEditorFields';
 import { openPrintablePriceTag } from '@/lib/print-tag';
 import { useIncludeLinkSetting } from '@/hooks/useIncludeLinkSetting';
@@ -415,29 +416,54 @@ export function DynamicProductEditor({
             )}
           </div>
 
-          {(product.suggested_price_min ?? 0) > 0 && (
-            <div className="flex items-center justify-between gap-2 rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] px-3 py-2 text-[12px]">
+          {((product.suggested_price_min ?? 0) > 0 || (product.title?.trim().length ?? 0) >= 3) && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] px-3 py-2 text-[12px]">
               <span className="text-[var(--text-secondary)]">
-                Giá tham khảo AI:{' '}
-                <strong className="text-white">
-                  {product.suggested_price_min?.toLocaleString('vi-VN')}đ
-                  {product.suggested_price_max &&
-                  product.suggested_price_max !== product.suggested_price_min
-                    ? ` – ${product.suggested_price_max.toLocaleString('vi-VN')}đ`
-                    : ''}
-                </strong>
+                {(product.suggested_price_min ?? 0) > 0 ? (
+                  <>
+                    Giá tham khảo AI:{' '}
+                    <strong className="text-white">
+                      {product.suggested_price_min?.toLocaleString('vi-VN')}đ
+                      {product.suggested_price_max &&
+                      product.suggested_price_max !== product.suggested_price_min
+                        ? ` – ${product.suggested_price_max.toLocaleString('vi-VN')}đ`
+                        : ''}
+                    </strong>
+                  </>
+                ) : (
+                  'Tham khảo giá thị trường'
+                )}
               </span>
-              {!product.listed_price && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    setProduct({ ...product, listed_price: product.suggested_price_min ?? null })
-                  }
-                  className="rounded-full bg-[var(--accent-primary)]/20 px-2.5 py-1 text-[11px] font-semibold text-[var(--accent-primary)]"
-                >
-                  Áp dụng
-                </button>
-              )}
+              <div className="flex items-center gap-1.5">
+                {product.title && product.title.trim().length >= 3 && (
+                  <PriceTrendMiniChart
+                    title={product.title}
+                    brand={
+                      typeof product.attributes?.brand === 'string'
+                        ? product.attributes.brand
+                        : undefined
+                    }
+                    conditionPercent={product.condition_percent}
+                    currentPrice={product.listed_price}
+                    variant="pill"
+                    lazy
+                    onApplySuggestedPrice={(price) =>
+                      setProduct({ ...product, listed_price: price })
+                    }
+                  />
+                )}
+                {(product.suggested_price_min ?? 0) > 0 && !product.listed_price && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setProduct({ ...product, listed_price: product.suggested_price_min ?? null })
+                    }
+                    className="rounded-full bg-[var(--accent-primary)]/20 px-2.5 py-1 text-[11px] font-semibold text-[var(--accent-primary)]"
+                  >
+                    Áp dụng
+                  </button>
+                )}
+              </div>
             </div>
           )}
 
