@@ -230,54 +230,207 @@ function drawCoverInfoOverlay(
   title: string,
   shopLabel: string,
   linkWithLocation: string,
-  priceAndCond: string,
-  specsLine: string
+  listedPrice: number | null,
+  conditionPercent: number | null,
+  dimensionsLabel: string | null | undefined,
+  publicSpecs: Array<{ label: string; value: string }>
 ) {
-  const pad = Math.round(width * 0.04);
-  const titleSize = Math.max(20, Math.round(width * 0.038));
-  const priceSize = Math.max(16, Math.round(width * 0.031));
-  const specSize = Math.max(13, Math.round(width * 0.024));
-  const linkSize = Math.max(12, Math.round(width * 0.022));
-
-  const barHeight = Math.round(height * (specsLine ? 0.24 : 0.19));
-  const yStart = height - barHeight;
+  const pad = Math.round(Math.min(width, height) * 0.04);
+  const titleSize = Math.max(20, Math.round(width * 0.039));
+  const priceSize = Math.max(17, Math.round(width * 0.033));
+  const chipSize = Math.max(12, Math.round(width * 0.022));
+  const badgeSize = Math.max(13, Math.round(width * 0.024));
 
   ctx.save();
-  const grad = ctx.createLinearGradient(0, yStart - pad, 0, height);
-  grad.addColorStop(0, 'rgba(15, 15, 18, 0)');
-  grad.addColorStop(0.45, 'rgba(15, 15, 18, 0.72)');
-  grad.addColorStop(1, 'rgba(15, 15, 18, 0.92)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, yStart - pad, width, barHeight + pad);
 
-  let cursorY = height - pad;
+  // 1. Subtle top & bottom editorial vignette so pills & card pop cleanly
+  const topGrad = ctx.createLinearGradient(0, 0, 0, Math.round(height * 0.18));
+  topGrad.addColorStop(0, 'rgba(10, 10, 14, 0.48)');
+  topGrad.addColorStop(1, 'rgba(10, 10, 14, 0)');
+  ctx.fillStyle = topGrad;
+  ctx.fillRect(0, 0, width, Math.round(height * 0.18));
 
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
-  ctx.font = `600 ${linkSize}px sans-serif`;
-  ctx.fillText(
-    [shopLabel, linkWithLocation].filter(Boolean).join(' · ').slice(0, 64),
-    pad,
-    cursorY
+  const botGrad = ctx.createLinearGradient(0, Math.round(height * 0.58), 0, height);
+  botGrad.addColorStop(0, 'rgba(10, 10, 14, 0)');
+  botGrad.addColorStop(1, 'rgba(10, 10, 14, 0.72)');
+  ctx.fillStyle = botGrad;
+  ctx.fillRect(0, Math.round(height * 0.58), width, height - Math.round(height * 0.58));
+
+  // 2. Top-left Frosted Brand + Location Pill
+  if (shopLabel || linkWithLocation) {
+    const topText = shopLabel || linkWithLocation;
+    ctx.font = `700 ${badgeSize}px sans-serif`;
+    const dotR = Math.max(4, Math.round(badgeSize * 0.24));
+    const pillPadX = Math.round(badgeSize * 0.7);
+    const pillH = Math.round(badgeSize * 1.9);
+    const textW = ctx.measureText(topText.slice(0, 26)).width;
+    const pillW = textW + pillPadX * 2 + dotR * 2 + 8;
+
+    ctx.fillStyle = 'rgba(15, 15, 20, 0.72)';
+    ctx.beginPath();
+    ctx.roundRect(pad, pad, pillW, pillH, pillH / 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+    ctx.lineWidth = Math.max(1.5, Math.round(width * 0.002));
+    ctx.stroke();
+
+    // Accent dot
+    ctx.fillStyle = '#10B981';
+    ctx.beginPath();
+    ctx.arc(pad + pillPadX + dotR, pad + pillH / 2, dotR, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(topText.slice(0, 26), pad + pillPadX + dotR * 2 + 8, pad + pillH / 2);
+  }
+
+  // 3. Top-right Condition Trust Badge
+  if (conditionPercent !== null) {
+    const condText = `Độ mới ${conditionPercent}%`;
+    ctx.font = `700 ${badgeSize}px sans-serif`;
+    const pillPadX = Math.round(badgeSize * 0.7);
+    const pillH = Math.round(badgeSize * 1.9);
+    const textW = ctx.measureText(condText).width;
+    const pillW = textW + pillPadX * 2;
+    const rx = width - pad - pillW;
+
+    ctx.fillStyle = 'rgba(16, 185, 129, 0.22)';
+    ctx.beginPath();
+    ctx.roundRect(rx, pad, pillW, pillH, pillH / 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(52, 211, 153, 0.75)';
+    ctx.lineWidth = Math.max(1.5, Math.round(width * 0.002));
+    ctx.stroke();
+
+    ctx.fillStyle = '#ECFDF5';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(condText, rx + pillPadX, pad + pillH / 2);
+  }
+
+  // 4. Bottom Floating Glassmorphic Info Card
+  const cardPadX = Math.round(width * 0.036);
+  const cardPadY = Math.round(width * 0.03);
+  const cardW = width - pad * 2;
+  const pricePillH = Math.round(priceSize * 1.65);
+  const chipH = Math.round(chipSize * 1.85);
+  const chipsToShow = publicSpecs.slice(0, 4);
+  const hasChips = chipsToShow.length > 0;
+
+  const cardH =
+    cardPadY * 2 +
+    titleSize +
+    12 +
+    pricePillH +
+    (hasChips ? 12 + chipH : 0) +
+    10 +
+    chipSize;
+  const cardX = pad;
+  const cardY = height - pad - cardH;
+  const cardRadius = Math.max(16, Math.round(width * 0.03));
+
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+  ctx.shadowBlur = Math.max(14, Math.round(width * 0.025));
+  ctx.shadowOffsetY = 6;
+  ctx.fillStyle = 'rgba(16, 16, 22, 0.80)';
+  ctx.beginPath();
+  ctx.roundRect(cardX, cardY, cardW, cardH, cardRadius);
+  ctx.fill();
+
+  ctx.shadowColor = 'transparent';
+  ctx.shadowBlur = 0;
+  ctx.shadowOffsetY = 0;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+  ctx.lineWidth = Math.max(1.5, Math.round(width * 0.002));
+  ctx.stroke();
+
+  // Subtle emerald accent bar at top of card
+  ctx.fillStyle = '#10B981';
+  ctx.beginPath();
+  ctx.roundRect(
+    cardX + cardPadX,
+    cardY + Math.round(cardPadY * 0.4),
+    Math.round(cardW * 0.14),
+    Math.max(3, Math.round(width * 0.005)),
+    99
   );
-  cursorY -= linkSize + 10;
+  ctx.fill();
 
-  if (specsLine) {
-    ctx.fillStyle = 'rgba(244, 244, 245, 0.92)';
-    ctx.font = `600 ${specSize}px sans-serif`;
-    ctx.fillText(specsLine.slice(0, 68), pad, cursorY);
-    cursorY -= specSize + 10;
-  }
+  let curY = cardY + cardPadY + Math.round(titleSize * 0.15);
 
-  if (priceAndCond) {
-    ctx.fillStyle = '#34D399';
-    ctx.font = `700 ${priceSize}px sans-serif`;
-    ctx.fillText(priceAndCond, pad, cursorY);
-    cursorY -= priceSize + 10;
-  }
+  // Title
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = `800 ${titleSize}px sans-serif`;
+  ctx.textBaseline = 'top';
+  ctx.fillText(title.slice(0, 40), cardX + cardPadX, curY);
+  curY += titleSize + 12;
+
+  // Eye-catching Price Gradient Pill + optional Dimensions Pill
+  const priceText = formatVnd(listedPrice);
+  ctx.font = `800 ${priceSize}px sans-serif`;
+  const pricePadX = Math.round(priceSize * 0.75);
+  const priceW = ctx.measureText(priceText).width + pricePadX * 2;
+  const priceGrad = ctx.createLinearGradient(cardX + cardPadX, curY, cardX + cardPadX + priceW, curY);
+  priceGrad.addColorStop(0, '#10B981');
+  priceGrad.addColorStop(1, '#059669');
+  ctx.fillStyle = priceGrad;
+  ctx.beginPath();
+  ctx.roundRect(cardX + cardPadX, curY, priceW, pricePillH, pricePillH / 2);
+  ctx.fill();
 
   ctx.fillStyle = '#FFFFFF';
-  ctx.font = `700 ${titleSize}px sans-serif`;
-  ctx.fillText(title.slice(0, 44), pad, cursorY);
+  ctx.textBaseline = 'middle';
+  ctx.fillText(priceText, cardX + cardPadX + pricePadX, curY + pricePillH / 2);
+
+  if (dimensionsLabel?.trim()) {
+    const dimText = `📐 ${dimensionsLabel.trim()}`;
+    ctx.font = `600 ${chipSize}px sans-serif`;
+    const dimPadX = Math.round(chipSize * 0.7);
+    const dimW = ctx.measureText(dimText).width + dimPadX * 2;
+    const dimX = cardX + cardPadX + priceW + 10;
+    if (dimX + dimW <= cardX + cardW - cardPadX) {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+      ctx.beginPath();
+      ctx.roundRect(dimX, curY + (pricePillH - chipH) / 2, dimW, chipH, chipH / 2);
+      ctx.fill();
+      ctx.fillStyle = '#F4F4F5';
+      ctx.fillText(dimText, dimX + dimPadX, curY + pricePillH / 2);
+    }
+  }
+
+  curY += pricePillH + 12;
+
+  // Public Vietnamese Spec Chips
+  if (hasChips) {
+    ctx.font = `600 ${chipSize}px sans-serif`;
+    let chipX = cardX + cardPadX;
+    const maxChipRight = cardX + cardW - cardPadX;
+    const chipPadX = Math.round(chipSize * 0.65);
+
+    for (const spec of chipsToShow) {
+      const label = `${spec.label}: ${spec.value}`.slice(0, 26);
+      const cw = ctx.measureText(label).width + chipPadX * 2;
+      if (chipX + cw > maxChipRight) break;
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.11)';
+      ctx.beginPath();
+      ctx.roundRect(chipX, curY, cw, chipH, chipH / 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#E4E4E7';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, chipX + chipPadX, curY + chipH / 2);
+      chipX += cw + 8;
+    }
+    curY += chipH + 10;
+  }
+
+  // Footer link + province
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.68)';
+  ctx.font = `600 ${chipSize}px sans-serif`;
+  ctx.textBaseline = 'top';
+  ctx.fillText(linkWithLocation.slice(0, 62), cardX + cardPadX, curY);
+
   ctx.restore();
 }
 
@@ -332,19 +485,7 @@ export async function downloadAutoCardImage({
     ].filter(Boolean);
     const metaText = metaParts.join(' · ');
 
-    const specsLine = (publicSpecs ?? [])
-      .slice(0, 4)
-      .map((s) => `${s.label}: ${s.value}`)
-      .join(' · ');
-
     if (isCover) {
-      const coverPriceAndCond = [
-        listedPrice !== null ? formatVnd(listedPrice) : null,
-        conditionPercent !== null ? `Độ mới ${conditionPercent}%` : null,
-        dimensionsLabel?.trim() ? `KT ${dimensionsLabel.trim()}` : null,
-      ]
-        .filter(Boolean)
-        .join(' · ');
       drawCoverInfoOverlay(
         ctx,
         canvas.width,
@@ -352,8 +493,10 @@ export async function downloadAutoCardImage({
         title,
         shopLabel,
         linkWithLocation,
-        coverPriceAndCond,
-        specsLine
+        listedPrice,
+        conditionPercent,
+        dimensionsLabel,
+        publicSpecs ?? []
       );
     } else if (config.style === 'subtle-corner') {
       drawSubtleCornerWatermark(
