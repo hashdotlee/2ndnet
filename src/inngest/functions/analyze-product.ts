@@ -182,6 +182,7 @@ export async function executeQueuedProductAnalysis(
 
   const baseUpdate = {
     queue_status: 'ready',
+    inventory_status: 'in_vault',
     category_slug: analysis.category_slug,
     title: analysis.title,
     brand: analysis.brand,
@@ -199,7 +200,6 @@ export async function executeQueuedProductAnalysis(
     .from('products')
     .update({
       ...baseUpdate,
-      inventory_status: 'in_vault',
       ...(embeddingVec ? { embedding: JSON.stringify(embeddingVec) } : {}),
     })
     .eq('id', productId);

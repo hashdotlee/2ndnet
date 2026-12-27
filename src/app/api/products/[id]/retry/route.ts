@@ -30,12 +30,16 @@ async function runFallbackRetry(productId: string, images: ProductImage[]) {
       .from('products')
       .update({
         queue_status: 'ready',
+        inventory_status: 'in_vault',
         category_slug: analysis.category_slug,
         title: analysis.title,
         brand: analysis.brand,
         condition_percent: analysis.condition_percent,
         condition_notes: analysis.condition_notes,
-        attributes: analysis.attributes,
+        attributes: {
+          ...analysis.attributes,
+          inventory_status: 'in_vault',
+        },
         missing_shots: analysis.missing_shots,
         suggested_price_min: null,
         suggested_price_max: null,
