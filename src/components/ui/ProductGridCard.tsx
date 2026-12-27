@@ -50,7 +50,6 @@ export const ProductGridCard = memo(function ProductGridCard({
         onPrefetch?.(id);
       }}
       onTouchEnd={() => setHovered(false)}
-      style={{ contentVisibility: 'auto', containIntrinsicSize: '200px 270px' }}
       className="relative aspect-[3/4] cursor-pointer overflow-hidden rounded-[var(--radius-md)] border border-white/15 bg-[var(--bg-surface)] shadow-[0_10px_28px_rgba(0,0,0,0.48)]"
     >
       <SlideshowEngine images={idleImages} mode="card" active={hovered} />

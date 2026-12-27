@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 interface ShopThemeBackdropProps {
   initialAccentColor?: string | null;
@@ -89,7 +89,6 @@ export function ShopThemeBackdrop({
   const [primaryRgb, setPrimaryRgb] = useState<[number, number, number]>(() =>
     hexToRgbTuple(initialAccentColor)
   );
-  const imgRef = useRef<HTMLImageElement | null>(null);
 
   useEffect(() => {
     if (accentColor && listenGlobalUpdates) {
@@ -116,37 +115,6 @@ export function ShopThemeBackdrop({
     };
   }, [listenGlobalUpdates]);
 
-  // Smooth GPU-accelerated parallax + subtle scale & opacity shift on scroll
-  useEffect(() => {
-    if (!bannerUrl) return;
-    let rafId = 0;
-
-    function updateParallax() {
-      rafId = 0;
-      const el = imgRef.current;
-      if (!el) return;
-      const scrollY = window.scrollY || 0;
-      const translateY = Math.min(90, scrollY * 0.16);
-      const scale = 1.04 + Math.min(0.08, scrollY * 0.0001);
-      const opacity = Math.max(0.72, 0.9 - Math.min(0.18, scrollY * 0.00015));
-      el.style.transform = `translate3d(0, ${-translateY.toFixed(1)}px, 0) scale(${scale.toFixed(3)})`;
-      el.style.opacity = opacity.toFixed(3);
-    }
-
-    function onScroll() {
-      if (!rafId) {
-        rafId = window.requestAnimationFrame(updateParallax);
-      }
-    }
-
-    updateParallax();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => {
-      window.removeEventListener('scroll', onScroll);
-      if (rafId) window.cancelAnimationFrame(rafId);
-    };
-  }, [bannerUrl]);
-
   if (!bannerUrl) return null;
 
   const [r, g, b] = primaryRgb;
@@ -159,15 +127,14 @@ export function ShopThemeBackdrop({
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        ref={imgRef}
         src={bannerUrl}
         alt=""
         onLoad={(e) => {
           const sampled = extractDominantRgb(e.currentTarget);
           if (sampled) setPrimaryRgb(sampled);
         }}
-        className="h-[115%] w-full object-cover will-change-transform"
-        style={{ opacity: 0.9, transform: 'translate3d(0, 0, 0) scale(1.04)' }}
+        className="h-full w-full object-cover"
+        style={{ opacity: 0.88, transform: 'translateZ(0)' }}
       />
       <div className="absolute inset-0" style={{ background: gradientOverlay }} />
     </div>
