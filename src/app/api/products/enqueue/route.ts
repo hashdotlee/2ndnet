@@ -1,15 +1,12 @@
 import { after, NextResponse } from 'next/server';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { inngest } from '@/lib/inngest';
-import { isUpstashConfigured } from '@/config/env';
 import { CAPTURE_PROVINCE_KEY } from '@/lib/location';
 import type { CaptionStyle, PricingScenario } from '@/lib/posting-strategy';
 import { checkDailyAiQuota } from '@/lib/rate-limit';
-import { upstashSetJson } from '@/lib/upstash';
 import { validateUploadedImageBuffer } from '@/lib/upload-validator';
 import {
   executeQueuedProductAnalysis,
-  getStagedUploadRedisKey,
   markQueuedProductFailed,
   uploadStagedMediaToR2,
   type QueuedAnalysisOptions,
@@ -178,41 +175,28 @@ export async function POST(request: Request) {
       captionStyle,
     };
 
-    // Push BOTH R2 upload + AI analysis into background Queue!
-    if (isUpstashConfigured()) {
-      await upstashSetJson(getStagedUploadRedisKey(productId), stagedPayload, 900);
+    // Upload full-res buffers directly to Cloudflare R2 inside Next.js after() (zero Redis size limit!)
+    // then hand off AI analysis to Inngest (or run inline fallback) once R2 URLs are persisted.
+    after(async () => {
       try {
-        await inngest.send({
-          name: 'product/analyze.requested',
-          data: {
-            productId,
-            sellerId: user.id,
-            ...analysisOptions,
-          },
-        });
-      } catch {
-        after(async () => {
-          try {
-            const inlineImgs = await uploadStagedMediaToR2(productId, stagedPayload);
-            await executeQueuedProductAnalysis(productId, analysisOptions, inlineImgs);
-          } catch (err) {
-            const msg = err instanceof Error ? err.message : 'Lỗi tải ảnh R2 / phân tích AI.';
-            await markQueuedProductFailed(productId, msg);
-          }
-        });
-      }
-    } else {
-      // Zero-wait background execution via Next.js after() when Upstash staging isn't configured locally
-      after(async () => {
+        const inlineImgs = await uploadStagedMediaToR2(productId, stagedPayload);
         try {
-          const inlineImgs = await uploadStagedMediaToR2(productId, stagedPayload);
+          await inngest.send({
+            name: 'product/analyze.requested',
+            data: {
+              productId,
+              sellerId: user.id,
+              ...analysisOptions,
+            },
+          });
+        } catch {
           await executeQueuedProductAnalysis(productId, analysisOptions, inlineImgs);
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : 'Lỗi tải ảnh R2 / phân tích AI.';
-          await markQueuedProductFailed(productId, msg);
         }
-      });
-    }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Lỗi tải ảnh R2 / phân tích AI.';
+        await markQueuedProductFailed(productId, msg);
+      }
+    });
 
     return NextResponse.json({ ok: true, productId, shortCode }, { status: 202 });
   } catch (err) {

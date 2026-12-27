@@ -1,13 +1,11 @@
 import { after, NextResponse } from 'next/server';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
-import { isUpstashConfigured } from '@/config/env';
 import { inngest } from '@/lib/inngest';
 import { invalidateSellerStorefrontCache } from '@/lib/cache-tags';
-import { upstashDel, upstashSetJson } from '@/lib/upstash';
+import { upstashDel } from '@/lib/upstash';
 import { validateUploadedImageBuffer } from '@/lib/upload-validator';
 import {
   executeQueuedProductAnalysis,
-  getStagedUploadRedisKey,
   markQueuedProductFailed,
   uploadStagedMediaToR2,
   type StagedMediaPayload,
@@ -96,39 +94,24 @@ export async function POST(
     appendMode: true,
   };
 
-  if (isUpstashConfigured()) {
-    await upstashSetJson(getStagedUploadRedisKey(id), stagedPayload, 900);
+  after(async () => {
     try {
-      await inngest.send({
-        name: 'product/analyze.requested',
-        data: { productId: id, sellerId: user.id },
-      });
-    } catch {
-      after(async () => {
-        try {
-          await uploadStagedMediaToR2(id, stagedPayload);
-          await executeQueuedProductAnalysis(id);
-        } catch (err) {
-          await markQueuedProductFailed(
-            id,
-            err instanceof Error ? err.message : 'Lỗi tải ảnh R2 / phân tích AI.'
-          );
-        }
-      });
-    }
-  } else {
-    after(async () => {
+      const inlineImgs = await uploadStagedMediaToR2(id, stagedPayload);
       try {
-        await uploadStagedMediaToR2(id, stagedPayload);
-        await executeQueuedProductAnalysis(id);
-      } catch (err) {
-        await markQueuedProductFailed(
-          id,
-          err instanceof Error ? err.message : 'Lỗi tải ảnh R2 / phân tích AI.'
-        );
+        await inngest.send({
+          name: 'product/analyze.requested',
+          data: { productId: id, sellerId: user.id },
+        });
+      } catch {
+        await executeQueuedProductAnalysis(id, {}, inlineImgs);
       }
-    });
-  }
+    } catch (err) {
+      await markQueuedProductFailed(
+        id,
+        err instanceof Error ? err.message : 'Lỗi tải ảnh R2 / phân tích AI.'
+      );
+    }
+  });
 
   return NextResponse.json({ ok: true, queued: true }, { status: 202 });
 }

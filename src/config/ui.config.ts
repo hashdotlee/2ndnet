@@ -1,8 +1,8 @@
 export const UI_CONFIG = {
   camera: {
     maxPhotosPerProduct: 8,
-    maxDimensionPx: 1280,
-    webpQuality: 0.82,
+    maxDimensionPx: 1920,
+    webpQuality: 0.9,
     viewfinderRatio: '1 / 1',
   },
   gallery: {
