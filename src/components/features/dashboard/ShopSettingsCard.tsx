@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, ImagePlus, Link2, Trash2 } from 'lucide-react';
 import { ActionButton } from '@/components/ui';
 import { compressImageToWebP } from '@/lib/image-compressor';
@@ -35,10 +35,45 @@ export function ShopSettingsCard({
   const [messengerLink, setMessengerLink] = useState(initialMessengerLink);
   const [accentColor, setAccentColor] = useState(initialAccentColor);
   const [bannerUrl, setBannerUrl] = useState(initialBannerUrl);
+  const [loadingProfile, setLoadingProfile] = useState(true);
   const [uploadingBanner, setUploadingBanner] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Hydrate latest saved profile (accent_color, banner_url, contact info) so Save never resets them to defaults
+  useEffect(() => {
+    let cancelled = false;
+    void fetch('/api/profile')
+      .then((r) => r.json())
+      .then(
+        (json: {
+          ok?: boolean;
+          profile?: {
+            username?: string | null;
+            zalo_phone?: string | null;
+            messenger_link?: string | null;
+            accent_color?: string | null;
+            banner_url?: string | null;
+          };
+        }) => {
+          if (cancelled || !json.ok || !json.profile) return;
+          if (json.profile.username) setUsername(json.profile.username);
+          if (json.profile.zalo_phone !== undefined) setZaloPhone(json.profile.zalo_phone ?? '');
+          if (json.profile.messenger_link !== undefined)
+            setMessengerLink(json.profile.messenger_link ?? '');
+          if (json.profile.accent_color) setAccentColor(json.profile.accent_color);
+          if (json.profile.banner_url !== undefined) setBannerUrl(json.profile.banner_url ?? '');
+        }
+      )
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) setLoadingProfile(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function handleBannerUpload(file: File) {
     setUploadingBanner(true);
@@ -53,6 +88,11 @@ export function ShopSettingsCard({
         throw new Error(json.message ?? 'Tải ảnh nền thất bại.');
       }
       setBannerUrl(json.bannerUrl);
+      window.dispatchEvent(
+        new CustomEvent('2handnet-shop-theme-updated', {
+          detail: { accentColor, bannerUrl: json.bannerUrl },
+        })
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Lỗi tải ảnh nền.');
     } finally {
@@ -204,9 +244,9 @@ export function ShopSettingsCard({
 
       {error && <p className="text-[var(--text-xs)] text-[var(--status-sold)]">{error}</p>}
 
-      <ActionButton fullWidth onClick={() => void handleSave()} disabled={saving}>
+      <ActionButton fullWidth onClick={() => void handleSave()} disabled={loadingProfile || saving}>
         {saved ? <Check className="h-4 w-4" /> : null}
-        {saving ? 'Đang lưu...' : saved ? 'Đã cập nhật' : 'Lưu cài đặt shop'}
+        {loadingProfile ? 'Đang tải...' : saving ? 'Đang lưu...' : saved ? 'Đã cập nhật' : 'Lưu cài đặt shop'}
       </ActionButton>
     </div>
   );

@@ -17,6 +17,37 @@ const updateProfileSchema = z.object({
   banner_url: z.string().trim().url('Link ảnh nền không hợp lệ').max(500).nullable().optional(),
 });
 
+export async function GET() {
+  try {
+    const supabase = await createSupabaseServerClient();
+    if (!supabase) {
+      return NextResponse.json({ ok: false, message: 'Chưa cấu hình Supabase.' }, { status: 503 });
+    }
+
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) {
+      return NextResponse.json({ ok: false, message: 'Vui lòng đăng nhập.' }, { status: 401 });
+    }
+
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('username, zalo_phone, messenger_link, accent_color, banner_url')
+      .eq('id', user.id)
+      .single();
+
+    if (error) {
+      return NextResponse.json({ ok: false, message: error.message }, { status: 500 });
+    }
+
+    return NextResponse.json({ ok: true, profile: data });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Không thể tải hồ sơ.';
+    return NextResponse.json({ ok: false, message }, { status: 500 });
+  }
+}
+
 export async function PATCH(request: Request) {
   try {
     const supabase = await createSupabaseServerClient();
