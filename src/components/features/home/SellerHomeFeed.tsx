@@ -7,6 +7,7 @@ import { Check, ExternalLink, Plus, Search, Share2 } from 'lucide-react';
 import { APP_CONFIG } from '@/config/app.config';
 import type { PlanId } from '@/config/plans.config';
 import {
+  AppLogo,
   BottomNav,
   PullToRefresh,
   StatusPill,
@@ -157,15 +158,18 @@ export function SellerHomeFeed({
 
         <header className="sticky top-0 z-20 space-y-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/85 px-4 py-3 backdrop-blur-xl">
           <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <h1 className="truncate text-[var(--text-lg)] font-bold tracking-tight text-white">
-                {displayName ?? APP_CONFIG.name}
-              </h1>
-              {username && (
-                <p className="truncate text-[12px] text-[var(--text-secondary)]">
-                  @{username} · {products.filter((p) => p.sale_status === 'available').length} đang bán
-                </p>
-              )}
+            <div className="flex min-w-0 items-center gap-2.5">
+              <AppLogo size="sm" showText={false} />
+              <div className="min-w-0">
+                <h1 className="truncate text-[var(--text-lg)] font-bold tracking-tight text-white">
+                  {displayName ?? APP_CONFIG.name}
+                </h1>
+                {username && (
+                  <p className="truncate text-[12px] text-[var(--text-secondary)]">
+                    @{username} · {products.filter((p) => p.sale_status === 'available').length} đang bán
+                  </p>
+                )}
+              </div>
             </div>
 
             <div className="flex items-center gap-1.5">

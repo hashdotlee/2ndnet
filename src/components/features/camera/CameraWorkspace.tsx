@@ -3,9 +3,8 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { AlertCircle, CheckCircle2, Eye, EyeOff, Loader2, LogIn, X } from 'lucide-react';
-import { APP_CONFIG } from '@/config/app.config';
 import type { PlanId } from '@/config/plans.config';
-import { ActionButton } from '@/components/ui';
+import { ActionButton, AppLogo } from '@/components/ui';
 import { usePostingStrategySetting } from '@/hooks/usePostingStrategySetting';
 import { createThumbnailWebP } from '@/lib/image-compressor';
 import { detectCurrentProvince, getSavedProvince } from '@/lib/location';
@@ -180,7 +179,7 @@ export function CameraWorkspace({ userId }: CameraWorkspaceProps) {
           >
             <X className="h-5 w-5" />
           </Link>
-          <span className="text-[var(--text-lg)] font-bold tracking-tight">{APP_CONFIG.name}</span>
+          <AppLogo size="sm" />
         </div>
 
         <button

@@ -1,4 +1,6 @@
 export { AppViewport } from './AppViewport';
+export { AppLogo } from './AppLogo';
+export { SiteFooter } from './SiteFooter';
 export { ActionButton } from './ActionButton';
 export { BottomNav } from './BottomNav';
 export { StatusPill } from './StatusPill';

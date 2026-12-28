@@ -1,8 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { AppViewport, ActionButton, InfoTrigger, LegalComplianceInfo } from '@/components/ui';
-import { APP_CONFIG } from '@/config/app.config';
+import { AppLogo, AppViewport, ActionButton, InfoTrigger, LegalComplianceInfo } from '@/components/ui';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 
 export default function LoginPage() {
@@ -30,7 +29,7 @@ export default function LoginPage() {
   return (
     <AppViewport className="flex flex-col justify-between p-6">
       <header className="flex items-center justify-between">
-        <span className="text-[var(--text-lg)] font-bold tracking-tight">{APP_CONFIG.name}</span>
+        <AppLogo size="md" />
         <InfoTrigger
           title="Bảo mật & Pháp lý"
           content={

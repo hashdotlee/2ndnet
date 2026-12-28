@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { ChevronRight, MessageCircle, Sparkles, Zap } from 'lucide-react';
-import { APP_CONFIG } from '@/config/app.config';
+import { AppLogo, SiteFooter } from '@/components/ui';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 
 const DEMO_REELS = [
@@ -72,13 +72,12 @@ export function LandingReelsDemo() {
   const current = DEMO_REELS[activeIdx] ?? DEMO_REELS[0]!;
 
   return (
-    <div className="mx-auto flex min-h-[100dvh] w-full max-w-[960px] flex-col justify-between px-5 py-6 md:grid md:grid-cols-[1.1fr_0.9fr] md:items-center md:gap-10 md:py-10">
+    <div className="flex min-h-[100dvh] flex-col">
+    <div className="mx-auto flex flex-1 w-full max-w-[960px] flex-col justify-between px-5 py-6 md:grid md:grid-cols-[1.1fr_0.9fr] md:items-center md:gap-10 md:py-10">
       {/* Left: Brand Pitch & 1-Tap Login */}
       <div className="flex flex-col justify-between space-y-6">
         <header className="flex items-center justify-between">
-          <span className="text-[20px] font-extrabold tracking-tight text-white">
-            {APP_CONFIG.name}
-          </span>
+          <AppLogo size="md" />
           <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1 text-[11px] font-semibold text-[var(--text-secondary)]">
             Early Access
           </span>
@@ -198,6 +197,8 @@ export function LandingReelsDemo() {
           </div>
         </div>
       </div>
+    </div>
+    <SiteFooter />
     </div>
   );
 }

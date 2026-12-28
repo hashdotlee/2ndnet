@@ -238,9 +238,9 @@ export function StorefrontGallery({
             )}
           </main>
 
-          {/* Subtle viral footer badge (hidden for Shop Pro) */}
-          {!seller.is_pro && (
-            <footer className="border-t border-[var(--border-subtle)] px-4 py-6 text-center">
+          {/* Footer with MOIT legal links & optional viral badge (badge hidden for Shop Pro) */}
+          <footer className="space-y-3 border-t border-[var(--border-subtle)] px-4 py-6 text-center">
+            {!seller.is_pro && (
               <Link
                 href="/"
                 className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2 text-[12px] font-medium text-[var(--text-secondary)] transition-colors hover:text-white"
@@ -248,8 +248,22 @@ export function StorefrontGallery({
                 <span>Tạo gian hàng đồ 2nd miễn phí với</span>
                 <strong className="font-bold text-white">{APP_CONFIG.name}</strong>
               </Link>
-            </footer>
-          )}
+            )}
+            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-[var(--text-muted)]">
+              <Link href="/terms" className="hover:text-white">
+                Điều khoản &amp; Quy chế
+              </Link>
+              <Link href="/privacy" className="hover:text-white">
+                Bảo mật thông tin
+              </Link>
+              <Link href="/data-deletion" className="hover:text-white">
+                Xóa dữ liệu
+              </Link>
+              <a href="mailto:hashdotlee@gmail.com" className="hover:text-white">
+                Liên hệ: hashdotlee@gmail.com
+              </a>
+            </div>
+          </footer>
         </div>
 
         {reelsProductId && (
