@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { ArrowLeft, BookImage, Folder, Plus, Printer, Share2, Check } from 'lucide-react';
+import { ArrowLeft, BookImage, Folder, Link2, Plus, Printer, Share2, Check } from 'lucide-react';
 import { APP_CONFIG } from '@/config/app.config';
 import type { PlanId } from '@/config/plans.config';
 import { isPromoActive } from '@/lib/break-even-discount';
@@ -193,6 +193,7 @@ export function SellerHomeFeed({
   const visibleProducts =
     viewMode === 'folder' && activeFolder ? activeFolder.items : products;
   const [copiedShop, setCopiedShop] = useState(false);
+  const [shareMenuOpen, setShareMenuOpen] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(false);
 
   const handleSelectCard = useCallback((id: string) => {
@@ -284,25 +285,54 @@ export function SellerHomeFeed({
         <div className="flex items-center gap-1">
           {pendingCount > 0 && <StatusPill status="processing" />}
           {username && (
-            <>
+            <div className="relative">
               <button
                 type="button"
-                onClick={() => setCatalogOpen(true)}
-                aria-label="Tải ảnh Catalog quảng cáo"
-                title="Tải ảnh Catalog quảng cáo"
-                className="flex h-[var(--touch-target)] w-[var(--touch-target)] items-center justify-center rounded-full bg-[var(--bg-elevated)] text-[var(--accent-primary)] active:scale-95"
-              >
-                <BookImage className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleShareShop()}
-                aria-label="Chia sẻ link gian hàng"
+                onClick={() => setShareMenuOpen((v) => !v)}
+                aria-label="Chia sẻ gian hàng"
                 className="flex h-[var(--touch-target)] w-[var(--touch-target)] items-center justify-center rounded-full bg-[var(--bg-elevated)] text-[var(--text-primary)] active:scale-95"
               >
-                {copiedShop ? <Check className="h-4 w-4 text-[var(--accent-primary)]" /> : <Share2 className="h-4 w-4" />}
+                {copiedShop ? (
+                  <Check className="h-4 w-4 text-[var(--accent-primary)]" />
+                ) : (
+                  <Share2 className="h-4 w-4" />
+                )}
               </button>
-            </>
+              {shareMenuOpen && (
+                <>
+                  <button
+                    type="button"
+                    aria-label="Đóng menu chia sẻ"
+                    onClick={() => setShareMenuOpen(false)}
+                    className="fixed inset-0 z-30"
+                  />
+                  <div className="absolute right-0 z-40 mt-2 w-56 overflow-hidden rounded-[14px] border border-white/15 bg-[var(--bg-surface)]/95 p-1.5 shadow-2xl backdrop-blur-xl">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShareMenuOpen(false);
+                        void handleShareShop();
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-[10px] px-3 py-2.5 text-left text-[13px] font-semibold text-white transition-colors hover:bg-white/10"
+                    >
+                      <Link2 className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
+                      <span>Chia sẻ link gian hàng</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShareMenuOpen(false);
+                        setCatalogOpen(true);
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-[10px] px-3 py-2.5 text-left text-[13px] font-semibold text-white transition-colors hover:bg-white/10"
+                    >
+                      <BookImage className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
+                      <span>Tải ảnh Catalog quảng cáo</span>
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
           )}
           <SettingsMenuButton
             isAuthenticated={Boolean(userId)}
