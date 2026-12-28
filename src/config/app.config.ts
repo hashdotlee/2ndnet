@@ -2,11 +2,11 @@ export const APP_CONFIG = {
   name: '2handnet',
   domain: '2handnet.shop',
   url: 'https://2handnet.shop',
-  tagline: 'Quản lý kho tài sản & gian hàng đồ 2nd bằng AI — Chụp ảnh · Nhập kho · Lên kệ chốt đơn',
+  tagline: 'Bán đồ 2nd siêu tốc bằng AI — Chụp ảnh · Lên kệ · Chốt đơn ngay',
   seo: {
-    defaultTitle: '2handnet — Quản Lý Kho Tài Sản & Gian Hàng Đồ Cũ 2nd Bằng AI',
+    defaultTitle: '2handnet — Bán Đồ Cũ 2nd Siêu Tốc Bằng AI',
     description:
-      'Ứng dụng quản lý kho tài sản cá nhân và bán đồ cũ (2nd-hand) bằng AI. Chụp ảnh tự động nhận diện, đo kích thước, định giá thị trường, quản lý kho Private và tạo gian hàng Reels chuyên nghiệp chỉ trong 1 chạm.',
+      'Công cụ lên kệ & tạo gian hàng đồ 2nd bằng AI trong 3 giây. Chụp ảnh tự động nhận diện, gợi ý giá, viết bài bán hàng và tạo link gian hàng lướt xem toàn màn hình chốt đơn qua Zalo/Messenger.',
     keywords: [
       '2handnet',
       '2handnet.shop',

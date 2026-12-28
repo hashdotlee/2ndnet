@@ -143,7 +143,7 @@ export function ShortsReelsFeed({
       <button
         type="button"
         onClick={onClose}
-        aria-label="Đóng trình xem Reels"
+        aria-label="Đóng trình xem toàn màn hình"
         className="fixed top-4 left-4 z-50 flex h-[var(--touch-target)] w-[var(--touch-target)] items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-md active:scale-95"
       >
         <X className="h-5 w-5" />

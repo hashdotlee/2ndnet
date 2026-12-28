@@ -24,7 +24,7 @@ export const PLANS: Record<PlanId, PlanDefinition> = {
     features: [
       'Tối đa 15 món đang bán cùng lúc trên kệ',
       'AI Vision phân tích, định giá sơ bộ & viết bài siêu tốc (<3s)',
-      'Gian hàng Gallery + Reels Slideshow chốt đơn Zalo / Messenger',
+      'Gian hàng Lưới + Lướt xem toàn màn hình chốt đơn Zalo / Messenger',
       'Thống kê doanh thu & xuất báo cáo CSV',
     ],
   },

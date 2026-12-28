@@ -88,7 +88,7 @@ export function LandingReelsDemo() {
           <h1 className="text-[32px] font-extrabold leading-[1.12] tracking-tight text-white md:text-[42px]">
             Chụp ảnh.
             <br />
-            Lên kệ Reels trong 3 giây.
+            Lên kệ trong 3 giây.
           </h1>
           <p className="max-w-[420px] text-[15px] leading-relaxed text-[var(--text-secondary)]">
             AI tự nhận diện món đồ 2nd, gợi ý giá bán &amp; viết bài đăng chuẩn đẹp. Tạo link gian
