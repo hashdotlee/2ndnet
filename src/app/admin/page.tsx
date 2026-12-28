@@ -3,6 +3,7 @@ import { AppViewport } from '@/components/ui';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { isAdminUser } from '@/services/plans';
+import { collectAdminResourceTelemetry } from '@/services/admin-telemetry';
 import {
   AdminDashboard,
   type AdminCoupon,
@@ -19,7 +20,7 @@ export default async function AdminPage() {
   }
 
   const admin = createSupabaseAdminClient();
-  const [{ data: profiles }, { data: orders }, { data: coupons }] = await Promise.all([
+  const [{ data: profiles }, { data: orders }, { data: coupons }, telemetry] = await Promise.all([
     admin
       .from('profiles')
       .select('id, username, display_name, plan_id, plan_expires_at')
@@ -27,6 +28,7 @@ export default async function AdminPage() {
       .limit(100),
     admin.from('subscription_orders').select('paid_amount_vnd'),
     admin.from('coupons').select('code, plan_id, duration_days, discount_percent, used_count, max_uses').order('created_at', { ascending: false }),
+    collectAdminResourceTelemetry(),
   ]);
 
   const totalRevenueVnd = (orders ?? []).reduce(
@@ -40,6 +42,7 @@ export default async function AdminPage() {
         totalRevenueVnd={totalRevenueVnd}
         subscribers={(profiles ?? []) as AdminSubscriber[]}
         coupons={(coupons ?? []) as AdminCoupon[]}
+        telemetry={telemetry}
       />
     </AppViewport>
   );

@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { ArrowLeft, Plus, ShieldCheck } from 'lucide-react';
 import { ActionButton } from '@/components/ui';
 import { formatVnd } from '@/lib/links';
+import type { AdminResourceTelemetry } from '@/services/admin-telemetry';
+import { ResourceMonitorPanel } from './ResourceMonitorPanel';
 
 export interface AdminSubscriber {
   id: string;
@@ -27,12 +29,14 @@ interface AdminDashboardProps {
   totalRevenueVnd: number;
   subscribers: AdminSubscriber[];
   coupons: AdminCoupon[];
+  telemetry: AdminResourceTelemetry;
 }
 
 export function AdminDashboard({
   totalRevenueVnd,
   subscribers,
   coupons: initialCoupons,
+  telemetry,
 }: AdminDashboardProps) {
   const [coupons, setCoupons] = useState<AdminCoupon[]>(initialCoupons);
   const [code, setCode] = useState('');
@@ -77,7 +81,7 @@ export function AdminDashboard({
   }
 
   return (
-    <div className="mx-auto min-h-[100dvh] max-w-[720px] space-y-4 p-4 pb-10">
+    <div className="mx-auto min-h-[100dvh] max-w-[1100px] space-y-4 p-4 pb-10">
       <header className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Link
@@ -110,6 +114,8 @@ export function AdminDashboard({
           <p className="mt-1 text-[18px] font-bold text-white">{subscribers.length}</p>
         </div>
       </section>
+
+      <ResourceMonitorPanel initialTelemetry={telemetry} />
 
       <section className="space-y-3 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
         <h2 className="text-[15px] font-semibold text-white">Tạo Coupon dùng thử</h2>
