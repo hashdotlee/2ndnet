@@ -1,6 +1,7 @@
 'use client';
 
-import { Download } from 'lucide-react';
+import Link from 'next/link';
+import { ArrowLeft, Download } from 'lucide-react';
 import {
   ActionButton,
   BottomNav,
@@ -60,11 +61,20 @@ export function FinanceDashboard({
 
   return (
     <PullToRefresh>
-    <div className="flex min-h-[100dvh] flex-col pb-20">
+    <div className="flex min-h-[100dvh] flex-col pb-6">
       <header className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/65 px-4 py-3 backdrop-blur-md md:mt-3 md:rounded-2xl md:border md:px-6">
-        <h1 className="truncate text-[var(--text-lg)] font-bold tracking-tight">
-          Tài chính · {displayName}
-        </h1>
+        <div className="flex min-w-0 items-center gap-2">
+          <Link
+            href="/"
+            aria-label="Quay về gian hàng"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--bg-elevated)] text-white active:scale-95"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </Link>
+          <h1 className="truncate text-[var(--text-lg)] font-bold tracking-tight">
+            Tài chính · {displayName}
+          </h1>
+        </div>
         <div className="flex items-center gap-1">
           <SettingsMenuButton
             isAuthenticated

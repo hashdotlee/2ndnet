@@ -25,6 +25,8 @@ export function BottomNav({ isAuthenticated }: BottomNavProps) {
   const isChat = pathname === '/chat';
   const isDashboard = pathname === '/dashboard';
 
+  if (!isHome) return null;
+
   return (
     <>
       {/* Tap-outside backdrop when speed-dial is open */}
