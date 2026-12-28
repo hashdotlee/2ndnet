@@ -46,7 +46,7 @@ const loadStorefront = cache(async (username: string): Promise<StorefrontDataPay
     supabase
       .from('products')
       .select(
-        'id, category_slug, title, brand, condition_percent, condition_notes, listed_price, sale_status, ai_caption, images, attributes'
+        'id, category_slug, title, brand, condition_percent, condition_notes, listed_price, suggested_price_min, suggested_price_max, sale_status, ai_caption, images, attributes'
       )
       .eq('seller_id', seller.id)
       .eq('queue_status', 'ready')

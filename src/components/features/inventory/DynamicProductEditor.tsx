@@ -456,7 +456,11 @@ export function DynamicProductEditor({
                     variant="pill"
                     lazy
                     onApplySuggestedPrice={(price) =>
-                      setProduct({ ...product, listed_price: price })
+                      setProduct({
+                        ...product,
+                        listed_price: price,
+                        attributes: { ...product.attributes, market_price: price },
+                      })
                     }
                   />
                 )}

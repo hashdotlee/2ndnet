@@ -25,6 +25,7 @@ import {
 } from '@/lib/dimensions';
 import { GROUP_ITEMS_KEY, GROUP_POST_KEY } from '@/lib/group-items';
 import { CAPTURE_PROVINCE_KEY } from '@/lib/location';
+import { isPromoActive } from '@/lib/break-even-discount';
 import { VisualScaleCard } from '@/components/ui/VisualScaleCard';
 import type { AttributeDefinition } from '@/schemas/category.schema';
 
@@ -36,6 +37,8 @@ export interface PublicProduct {
   condition_percent: number | null;
   condition_notes: string | null;
   listed_price: number | null;
+  suggested_price_min?: number | null;
+  suggested_price_max?: number | null;
   sale_status: 'available' | 'reserved' | 'sold';
   ai_caption: string | null;
   images: SlideshowImage[];
@@ -307,9 +310,75 @@ export function ShortsReelsFeed({
                   {product.title ?? 'Sản phẩm 2nd'}
                 </h2>
 
-                <p className="text-[var(--text-xl)] font-bold text-[var(--accent-primary)]">
-                  {formatVnd(product.listed_price)}
-                </p>
+                {(() => {
+                  const promoActive = isPromoActive(product.attributes);
+                  const origPrice =
+                    promoActive && typeof product.attributes?.promo_original_price === 'number'
+                      ? product.attributes.promo_original_price
+                      : null;
+                  const discountPct =
+                    promoActive && typeof product.attributes?.promo_discount_percent === 'number'
+                      ? product.attributes.promo_discount_percent
+                      : null;
+
+                  const attrMarket =
+                    typeof product.attributes?.market_price === 'number' &&
+                    product.attributes.market_price > 0
+                      ? product.attributes.market_price
+                      : null;
+                  const marketMin = product.suggested_price_min ?? attrMarket;
+                  const marketMax = product.suggested_price_max ?? null;
+                  const marketBaseline =
+                    marketMin && marketMax && marketMax > marketMin
+                      ? Math.round((marketMin + marketMax) / 2)
+                      : marketMin;
+                  const cheaperPct =
+                    marketBaseline &&
+                    product.listed_price &&
+                    product.listed_price > 0 &&
+                    product.listed_price < marketBaseline
+                      ? Math.round(((marketBaseline - product.listed_price) / marketBaseline) * 100)
+                      : 0;
+
+                  return (
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-baseline gap-2">
+                        <p className="text-[var(--text-xl)] font-bold text-[var(--accent-primary)]">
+                          {formatVnd(product.listed_price)}
+                        </p>
+                        {origPrice && origPrice > (product.listed_price ?? 0) && (
+                          <span className="text-[13px] text-white/55 line-through">
+                            {formatVnd(origPrice)}
+                          </span>
+                        )}
+                        {discountPct && discountPct > 0 && (
+                          <span className="rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-extrabold text-white">
+                            -{discountPct}%
+                          </span>
+                        )}
+                      </div>
+
+                      {marketMin && marketMin > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
+                          <span className="text-white/75">
+                            Giá thị trường:{' '}
+                            <strong className="text-white">
+                              {formatVnd(marketMin)}
+                              {marketMax && marketMax > marketMin
+                                ? ` – ${formatVnd(marketMax)}`
+                                : ''}
+                            </strong>
+                          </span>
+                          {cheaperPct >= 5 && (
+                            <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10.5px] font-bold text-emerald-300">
+                              Rẻ hơn ~{cheaperPct}%
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 <AttributeChips items={attrs} />
 
