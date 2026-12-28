@@ -5,14 +5,14 @@ import { invalidateSellerStorefrontCache, SCHEMA_UPSTASH_KEY } from '@/lib/cache
 import { deletePublicObjects } from '@/lib/storage';
 import { upstashDel, upstashGetJson, upstashSetJson } from '@/lib/upstash';
 import type { CategorySchema } from '@/schemas/category.schema';
-import { productAttributeValueSchema, saleStatusSchema } from '@/schemas/product.schema';
+import { saleStatusSchema } from '@/schemas/product.schema';
 
 function getProductDetailCacheKey(sellerId: string, productId: string): string {
   return `cache:v1:product_detail:${sellerId}:${productId}`;
 }
 
 const updateProductSchema = z.object({
-  title: z.string().trim().min(1).max(160).nullable().optional(),
+  title: z.string().max(160).nullable().optional(),
   brand: z.string().max(80).nullable().optional(),
   condition_percent: z.number().int().min(0).max(100).nullable().optional(),
   condition_notes: z.string().max(600).nullable().optional(),
@@ -23,7 +23,7 @@ const updateProductSchema = z.object({
   inventory_status: z.enum(['in_vault', 'listed', 'reserved', 'sold', 'archived']).optional(),
   sold_price: z.number().int().nonnegative().nullable().optional(),
   ai_caption: z.string().max(2000).nullable().optional(),
-  attributes: z.record(z.string(), productAttributeValueSchema.nullable()).optional(),
+  attributes: z.record(z.string(), z.unknown()).optional(),
 });
 
 export async function GET(
@@ -106,8 +106,11 @@ export async function PATCH(
   }
 
   const updatePayload: Record<string, unknown> = { ...parsed.data };
+  if (typeof updatePayload.title === 'string' && updatePayload.title.trim() === '') {
+    delete updatePayload.title;
+  }
   if (parsed.data.attributes) {
-    const cleanAttrs: Record<string, string | number | string[]> = {};
+    const cleanAttrs: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(parsed.data.attributes)) {
       if (v !== null && v !== undefined) {
         cleanAttrs[k] = v;
@@ -122,31 +125,36 @@ export async function PATCH(
     updatePayload.sold_price = null;
   }
 
-  let { data, error } = await supabase
-    .from('products')
-    .update(updatePayload)
-    .eq('id', id)
-    .eq('seller_id', user.id)
-    .select('*')
-    .single();
+  // Retry loop that strips ONLY the specific missing column (never stripping inventory_status if only purchase_price is missing!)
+  let workingPayload = { ...updatePayload };
+  let data: Record<string, unknown> | null = null;
+  let error: { message: string } | null = null;
 
-  if (
-    error &&
-    (error.message.toLowerCase().includes('column') ||
-      error.message.toLowerCase().includes('schema cache'))
-  ) {
-    const fallbackPayload = { ...updatePayload };
-    delete fallbackPayload.inventory_status;
-    delete fallbackPayload.purchase_price;
-    const retry = await supabase
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const res = await supabase
       .from('products')
-      .update(fallbackPayload)
+      .update(workingPayload)
       .eq('id', id)
       .eq('seller_id', user.id)
       .select('*')
       .single();
-    data = retry.data;
-    error = retry.error;
+    data = (res.data as Record<string, unknown> | null) ?? null;
+    error = res.error;
+    if (!error) break;
+
+    const msg = error.message.toLowerCase();
+    if (!msg.includes('column') && !msg.includes('schema cache')) break;
+
+    const nextPayload = { ...workingPayload };
+    let removed = false;
+    for (const col of ['purchase_price', 'inventory_status', 'quantity'] as const) {
+      if (col in nextPayload && msg.includes(col)) {
+        delete nextPayload[col];
+        removed = true;
+      }
+    }
+    if (!removed) break;
+    workingPayload = nextPayload;
   }
 
   if (error || !data) {
