@@ -9,9 +9,23 @@ export interface TelemetryAnomaly {
   detail: string;
 }
 
+export interface DailyCostPoint {
+  date: string; // YYYY-MM-DD
+  label: string; // DD/MM
+  aiCalls: number;
+  newProducts: number;
+  aiCostVnd: number;
+  infraCostVnd: number;
+  totalCostVnd: number;
+}
+
 export interface AdminResourceTelemetry {
   generatedAt: string;
   anomalies: TelemetryAnomaly[];
+  dailyCosts: DailyCostPoint[];
+  todayCostVnd: number;
+  total7dCostVnd: number;
+  projectedMonthlyCostVnd: number;
   database: {
     totalUsers: number;
     totalProducts: number;
@@ -79,6 +93,7 @@ export async function collectAdminResourceTelemetry(): Promise<AdminResourceTele
     { count: qFailed },
     { count: qStuck },
     { data: sampleProducts },
+    { data: recent7dProducts },
     aiUsageRes,
   ] = await Promise.all([
     admin.from('profiles').select('id', { count: 'exact', head: true }),
@@ -95,6 +110,7 @@ export async function collectAdminResourceTelemetry(): Promise<AdminResourceTele
       .in('queue_status', ['queued', 'processing'])
       .lt('created_at', iso10mAgo),
     admin.from('products').select('images').order('created_at', { ascending: false }).limit(500),
+    admin.from('products').select('created_at').gte('created_at', iso7dAgo).limit(2000),
     admin
       .from('ai_usage_daily')
       .select('user_id, usage_date, request_count')
@@ -122,10 +138,18 @@ export async function collectAdminResourceTelemetry(): Promise<AdminResourceTele
   // Average compressed WebP 1920px photo + thumbnail ≈ 0.28 MB
   const estimatedSizeMb = Number((totalImages * 0.28).toFixed(1));
 
-  // 4. AI usage aggregation
+  // 4. AI usage aggregation & 7-day daily cost series
   let callsToday = 0;
   let callsLast7d = 0;
   const todayByUser = new Map<string, number>();
+  const aiCallsByDate = new Map<string, number>();
+  const productsByDate = new Map<string, number>();
+
+  for (const p of (recent7dProducts ?? []) as Array<{ created_at?: string | null }>) {
+    if (!p.created_at) continue;
+    const dKey = p.created_at.slice(0, 10);
+    productsByDate.set(dKey, (productsByDate.get(dKey) ?? 0) + 1);
+  }
 
   if (!aiUsageRes.error && Array.isArray(aiUsageRes.data)) {
     for (const row of aiUsageRes.data as Array<{
@@ -135,6 +159,7 @@ export async function collectAdminResourceTelemetry(): Promise<AdminResourceTele
     }>) {
       const cnt = Number(row.request_count ?? 0);
       callsLast7d += cnt;
+      aiCallsByDate.set(row.usage_date, (aiCallsByDate.get(row.usage_date) ?? 0) + cnt);
       if (row.usage_date === todayDate) {
         callsToday += cnt;
         todayByUser.set(row.user_id, (todayByUser.get(row.user_id) ?? 0) + cnt);
@@ -144,7 +169,37 @@ export async function collectAdminResourceTelemetry(): Promise<AdminResourceTele
     // Fallback estimate if ai_usage_daily table is not yet migrated
     callsToday = productsLast24h ?? 0;
     callsLast7d = productsLast7d ?? 0;
+    for (const [dKey, cnt] of productsByDate.entries()) {
+      aiCallsByDate.set(dKey, cnt);
+    }
   }
+
+  // Build 7-day daily cost breakdown (VNĐ)
+  // Unit estimates: Gemini Vision/Search ~45đ/call; R2/Upstash/Inngest variable ~15đ/call + storage ~13đ/GB/day
+  const storageDailyVnd = Math.round((estimatedSizeMb / 1024) * 15);
+  const dailyCosts: DailyCostPoint[] = [];
+  for (let offset = 6; offset >= 0; offset -= 1) {
+    const d = new Date(now.getTime() - offset * 86_400_000);
+    const dateKey = d.toISOString().slice(0, 10);
+    const label = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+    const aiCalls = aiCallsByDate.get(dateKey) ?? 0;
+    const newProducts = productsByDate.get(dateKey) ?? 0;
+    const aiCostVnd = aiCalls * 45;
+    const infraCostVnd = storageDailyVnd + aiCalls * 8 + newProducts * 12;
+    dailyCosts.push({
+      date: dateKey,
+      label,
+      aiCalls,
+      newProducts,
+      aiCostVnd,
+      infraCostVnd,
+      totalCostVnd: aiCostVnd + infraCostVnd,
+    });
+  }
+
+  const todayCostVnd = dailyCosts[dailyCosts.length - 1]?.totalCostVnd ?? 0;
+  const total7dCostVnd = dailyCosts.reduce((s, d) => s + d.totalCostVnd, 0);
+  const projectedMonthlyCostVnd = Math.round((total7dCostVnd / 7) * 30);
 
   const avgDaily7d = Math.round(callsLast7d / 7);
 
@@ -231,6 +286,10 @@ export async function collectAdminResourceTelemetry(): Promise<AdminResourceTele
   return {
     generatedAt: now.toISOString(),
     anomalies,
+    dailyCosts,
+    todayCostVnd,
+    total7dCostVnd,
+    projectedMonthlyCostVnd,
     database: {
       totalUsers: totalUsers ?? 0,
       totalProducts: totalProducts ?? 0,

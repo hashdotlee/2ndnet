@@ -13,6 +13,7 @@ import {
   Zap,
 } from 'lucide-react';
 import type { AdminResourceTelemetry } from '@/services/admin-telemetry';
+import { formatVnd } from '@/lib/links';
 
 interface ResourceMonitorPanelProps {
   initialTelemetry: AdminResourceTelemetry;
@@ -171,6 +172,81 @@ export function ResourceMonitorPanel({ initialTelemetry }: ResourceMonitorPanelP
             {telemetry.database.productsLast24h} SP (24h)
           </p>
         </div>
+      </div>
+
+      {/* 7-Day Estimated Daily Cost Chart */}
+      <div className="space-y-3 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-[13px] font-bold text-white">
+              Biểu đồ chi phí vận hành dự kiến (7 ngày qua)
+            </p>
+            <p className="text-[11px] text-[var(--text-muted)]">
+              Ước tính gộp Gemini AI (~45đ/lượt) + Cloudflare R2 + Upstash Redis + Inngest
+            </p>
+          </div>
+          <div className="flex items-center gap-3 text-[12px]">
+            <div>
+              <span className="text-[var(--text-muted)]">Hôm nay: </span>
+              <strong className="text-[var(--accent-primary)]">
+                {formatVnd(telemetry.todayCostVnd)}
+              </strong>
+            </div>
+            <div>
+              <span className="text-[var(--text-muted)]">7 ngày: </span>
+              <strong className="text-white">{formatVnd(telemetry.total7dCostVnd)}</strong>
+            </div>
+            <div>
+              <span className="text-[var(--text-muted)]">Dự phóng tháng: </span>
+              <strong className="text-amber-300">
+                {formatVnd(telemetry.projectedMonthlyCostVnd)}
+              </strong>
+            </div>
+          </div>
+        </div>
+
+        {(() => {
+          const maxCost = Math.max(100, ...telemetry.dailyCosts.map((d) => d.totalCostVnd));
+          const avgCost = telemetry.total7dCostVnd / 7;
+          return (
+            <div className="grid h-36 grid-cols-7 items-end gap-2 pt-4">
+              {telemetry.dailyCosts.map((d, idx) => {
+                const heightPct = Math.max(6, Math.round((d.totalCostVnd / maxCost) * 100));
+                const isSpike = avgCost > 0 && d.totalCostVnd > avgCost * 2.2;
+                const isToday = idx === telemetry.dailyCosts.length - 1;
+                return (
+                  <div key={d.date} className="flex h-full flex-col items-center justify-end gap-1">
+                    <span className="text-[10px] font-semibold text-[var(--text-secondary)]">
+                      {d.totalCostVnd >= 1000
+                        ? `${(d.totalCostVnd / 1000).toFixed(1)}k`
+                        : `${d.totalCostVnd}đ`}
+                    </span>
+                    <div className="flex w-full flex-1 items-end">
+                      <div
+                        title={`${d.label}: ${formatVnd(d.totalCostVnd)} (${d.aiCalls} lượt AI · ${d.newProducts} SP mới)`}
+                        className={`w-full rounded-t-[6px] transition-all ${
+                          isSpike
+                            ? 'bg-amber-400'
+                            : isToday
+                              ? 'bg-[var(--accent-primary)]'
+                              : 'bg-[var(--accent-primary)]/55'
+                        }`}
+                        style={{ height: `${heightPct}%` }}
+                      />
+                    </div>
+                    <span
+                      className={`text-[10.5px] ${
+                        isToday ? 'font-bold text-white' : 'text-[var(--text-muted)]'
+                      }`}
+                    >
+                      {d.label}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })()}
       </div>
 
       {/* Top AI Users Today */}
