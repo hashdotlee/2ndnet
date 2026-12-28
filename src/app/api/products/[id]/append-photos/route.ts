@@ -2,13 +2,12 @@ import { after, NextResponse } from 'next/server';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { inngest } from '@/lib/inngest';
 import { invalidateSellerStorefrontCache } from '@/lib/cache-tags';
+import { uploadPublicObject } from '@/lib/storage';
 import { upstashDel } from '@/lib/upstash';
 import { validateUploadedImageBuffer } from '@/lib/upload-validator';
 import {
   executeQueuedProductAnalysis,
   markQueuedProductFailed,
-  uploadStagedMediaToR2,
-  type StagedMediaPayload,
 } from '@/inngest/functions/analyze-product';
 import { UI_CONFIG } from '@/config/ui.config';
 import type { ProductImage } from '@/schemas/product.schema';
@@ -57,25 +56,34 @@ export async function POST(
     );
   }
 
-  const stagedFiles = await Promise.all(
+  const appended = await Promise.all(
     files.map(async (file, idx) => {
       const seq = currentImages.length + idx + 1;
       const buffer = Buffer.from(await file.arrayBuffer());
       const check = validateUploadedImageBuffer(buffer, file.type);
       if (!check.ok) throw new Error(check.message);
+      const path = `${user.id}/${id}/${seq}-${Date.now()}.webp`;
+      const url = await uploadPublicObject({
+        path,
+        buffer,
+        contentType: check.mimeType,
+        supabaseFallback: supabase,
+      });
       return {
         id: `img_${seq}`,
-        path: `${user.id}/${id}/${seq}-${Date.now()}.webp`,
-        base64: buffer.toString('base64'),
-        mimeType: check.mimeType,
-        shotId,
+        path,
+        url,
+        ...(shotId ? { shot_id: shotId } : {}),
       };
     })
   );
 
   const { error: updateError } = await supabase
     .from('products')
-    .update({ queue_status: 'queued' })
+    .update({
+      images: [...currentImages, ...appended],
+      queue_status: 'queued',
+    })
     .eq('id', id)
     .eq('seller_id', user.id);
 
@@ -88,30 +96,25 @@ export async function POST(
     invalidateSellerStorefrontCache(supabase, user.id),
   ]);
 
-  const stagedPayload: StagedMediaPayload = {
-    sellerId: user.id,
-    files: stagedFiles,
-    appendMode: true,
-  };
-
   after(async () => {
     try {
-      const inlineImgs = await uploadStagedMediaToR2(id, stagedPayload);
-      try {
+      const hasInngestCloud =
+        Boolean(process.env.INNGEST_EVENT_KEY) && process.env.INNGEST_EVENT_KEY !== 'local';
+      if (hasInngestCloud) {
         await inngest.send({
           name: 'product/analyze.requested',
           data: { productId: id, sellerId: user.id },
         });
-      } catch {
-        await executeQueuedProductAnalysis(id, {}, inlineImgs);
+      } else {
+        await executeQueuedProductAnalysis(id);
       }
     } catch (err) {
       await markQueuedProductFailed(
         id,
-        err instanceof Error ? err.message : 'Lỗi tải ảnh R2 / phân tích AI.'
+        err instanceof Error ? err.message : 'Lỗi phân tích ảnh bổ sung.'
       );
     }
   });
 
-  return NextResponse.json({ ok: true, queued: true }, { status: 202 });
+  return NextResponse.json({ ok: true, appendedCount: appended.length, status: 'queued' }, { status: 202 });
 }

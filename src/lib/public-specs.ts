@@ -1,13 +1,8 @@
-import { DIMENSION_ATTRIBUTE_KEYS } from './dimensions';
-import { GROUP_ITEMS_KEY, GROUP_POST_KEY } from './group-items';
 import { CAPTURE_PROVINCE_KEY } from './location';
 import type { AttributeDefinition } from '@/schemas/category.schema';
 
 export const INTERNAL_MANAGEMENT_KEYS = new Set<string>([
-  ...DIMENSION_ATTRIBUTE_KEYS,
   CAPTURE_PROVINCE_KEY,
-  GROUP_POST_KEY,
-  GROUP_ITEMS_KEY,
   'inventory_status',
   'short_code',
   'zone_code',

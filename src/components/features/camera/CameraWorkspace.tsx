@@ -2,12 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { AlertCircle, CheckCircle2, Loader2, LogIn, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Eye, EyeOff, Loader2, LogIn, X } from 'lucide-react';
 import { APP_CONFIG } from '@/config/app.config';
-import { PLANS, type PlanId } from '@/config/plans.config';
+import type { PlanId } from '@/config/plans.config';
 import { ActionButton } from '@/components/ui';
-import { SettingsMenuButton } from '@/components/features/settings/SettingsMenuButton';
-import { useWebSearchSetting } from '@/hooks/useWebSearchSetting';
 import { usePostingStrategySetting } from '@/hooks/usePostingStrategySetting';
 import { createThumbnailWebP } from '@/lib/image-compressor';
 import { detectCurrentProvince, getSavedProvince } from '@/lib/location';
@@ -21,11 +19,17 @@ interface CameraWorkspaceProps {
   supabaseConfigured: boolean;
 }
 
-export function CameraWorkspace({ userId, isAdmin = false, planId = 'free' }: CameraWorkspaceProps) {
-  const canWebSearch = PLANS[planId].webSearchAi;
-  const { webSearchEnabled } = useWebSearchSetting();
+interface PresignResponse {
+  ok: boolean;
+  mode?: 'r2' | 'server';
+  uploads?: Array<{ id: string; path: string; uploadUrl: string; publicUrl: string }>;
+  thumb?: { path: string; uploadUrl: string; publicUrl: string } | null;
+  message?: string;
+}
+
+export function CameraWorkspace({ userId }: CameraWorkspaceProps) {
   const { strategyConfig } = usePostingStrategySetting();
-  const [captureMode, setCaptureMode] = useState<'single' | 'group'>('single');
+  const [saveAsDraft, setSaveAsDraft] = useState(false);
   const [captureProvince, setCaptureProvince] = useState<string | null>(null);
   const [inflightCount, setInflightCount] = useState(0);
   const [queuedCount, setQueuedCount] = useState(0);
@@ -44,41 +48,111 @@ export function CameraWorkspace({ userId, isAdmin = false, planId = 'free' }: Ca
   }, []);
 
   /**
-   * Fire-and-forget: the shot is handed to the background pipeline
-   * (R2 upload + VLM analysis run server-side in the queue) while the camera
-   * stays ready for the next item immediately.
+   * Direct-to-R2 Presigned PUT upload -> lightweight JSON /api/products/enqueue (<1KB).
+   * Falls back seamlessly to FormData if R2 is not configured locally.
    */
   function enqueueShot(files: File[]) {
     if (files.length === 0) return;
     setErrorMessage(null);
     setInflightCount((c) => c + 1);
+    const isDraftSnapshot = saveAsDraft;
+    const captionTone =
+      strategyConfig.captionStyle === 'concise' || strategyConfig.captionStyle === 'storytelling'
+        ? strategyConfig.captionStyle
+        : 'standard';
 
     void (async () => {
       try {
         const province = captureProvince ?? (await detectCurrentProvince());
-        const fd = new FormData();
-        fd.append('webSearch', String(canWebSearch && webSearchEnabled));
-        fd.append('mode', captureMode);
-        fd.append('pricingScenario', strategyConfig.pricingScenario);
-        fd.append('captionStyle', strategyConfig.captionStyle);
-        if (province) fd.append('captureProvince', province);
-        files.forEach((f) => fd.append('images', f));
+        const productId = crypto.randomUUID();
 
         const firstFile = files[0];
+        let thumbFile: File | null = null;
         if (firstFile) {
           try {
-            fd.append('thumbnail', await createThumbnailWebP(firstFile));
+            thumbFile = await createThumbnailWebP(firstFile);
           } catch {
-            // thumbnail is optional
+            thumbFile = null;
           }
         }
 
-        const res = await fetch('/api/products/enqueue', { method: 'POST', body: fd });
-        const raw = await res.text();
-        const json = raw ? (JSON.parse(raw) as { ok?: boolean; message?: string }) : null;
-        if (!res.ok || !json?.ok) {
-          throw new Error(json?.message ?? `Không đẩy được vào hàng đợi (HTTP ${res.status}).`);
+        // 1. Request Presigned R2 PUT URLs
+        const presignRes = await fetch('/api/media/presign', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            productId,
+            count: files.length,
+            includeThumb: Boolean(thumbFile),
+          }),
+        });
+        const presignJson = (await presignRes.json()) as PresignResponse;
+
+        if (presignRes.ok && presignJson.ok && presignJson.mode === 'r2' && presignJson.uploads) {
+          // 2. Upload compressed WebP blobs directly from browser to Cloudflare R2 in parallel
+          await Promise.all([
+            ...presignJson.uploads.map(async (slot, idx) => {
+              const file = files[idx];
+              if (!file) return;
+              const putRes = await fetch(slot.uploadUrl, {
+                method: 'PUT',
+                headers: { 'Content-Type': file.type || 'image/webp' },
+                body: file,
+              });
+              if (!putRes.ok) {
+                throw new Error(`Tải ảnh ${idx + 1} lên R2 thất bại (HTTP ${putRes.status}).`);
+              }
+            }),
+            ...(thumbFile && presignJson.thumb
+              ? [
+                  fetch(presignJson.thumb.uploadUrl, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': thumbFile.type || 'image/webp' },
+                    body: thumbFile,
+                  }).catch(() => undefined),
+                ]
+              : []),
+          ]);
+
+          const imagesPayload = presignJson.uploads.map((slot, idx) => ({
+            id: slot.id,
+            path: slot.path,
+            url: slot.publicUrl,
+            ...(idx === 0 && presignJson.thumb ? { thumb_url: presignJson.thumb.publicUrl } : {}),
+          }));
+
+          // 3. Send tiny JSON metadata to enqueue AI analysis
+          const enqueueRes = await fetch('/api/products/enqueue', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              productId,
+              isDraft: isDraftSnapshot,
+              captionTone,
+              captureProvince: province ?? undefined,
+              images: imagesPayload,
+            }),
+          });
+          const enqueueJson = (await enqueueRes.json()) as { ok?: boolean; message?: string };
+          if (!enqueueRes.ok || !enqueueJson.ok) {
+            throw new Error(enqueueJson.message ?? `Không đẩy được vào hàng đợi (HTTP ${enqueueRes.status}).`);
+          }
+        } else {
+          // Local fallback without R2
+          const fd = new FormData();
+          fd.append('isDraft', String(isDraftSnapshot));
+          fd.append('captionTone', captionTone);
+          if (province) fd.append('captureProvince', province);
+          files.forEach((f) => fd.append('images', f));
+
+          const res = await fetch('/api/products/enqueue', { method: 'POST', body: fd });
+          const raw = await res.text();
+          const json = raw ? (JSON.parse(raw) as { ok?: boolean; message?: string }) : null;
+          if (!res.ok || !json?.ok) {
+            throw new Error(json?.message ?? `Không đẩy được vào hàng đợi (HTTP ${res.status}).`);
+          }
         }
+
         setQueuedCount((c) => c + 1);
       } catch (err) {
         setErrorMessage(err instanceof Error ? err.message : 'Lỗi kết nối khi đẩy hàng đợi.');
@@ -89,42 +163,35 @@ export function CameraWorkspace({ userId, isAdmin = false, planId = 'free' }: Ca
   }
 
   return (
-    <div className="flex h-full flex-col gap-1.5 overflow-hidden">
+    <div className="flex h-full flex-col gap-2 overflow-hidden">
       <header className="flex shrink-0 items-center justify-between">
         <div className="flex items-center gap-2">
           <Link
             href="/"
-            aria-label="Quay lại trang chính"
-            className="flex h-[var(--touch-target)] w-[var(--touch-target)] items-center justify-center rounded-full bg-[var(--bg-elevated)] text-[var(--text-primary)]"
+            aria-label="Quay lại kệ hàng"
+            className="flex h-[var(--touch-target)] w-[var(--touch-target)] items-center justify-center rounded-full bg-[var(--bg-elevated)] text-[var(--text-primary)] active:scale-95"
           >
             <X className="h-5 w-5" />
           </Link>
           <span className="text-[var(--text-lg)] font-bold tracking-tight">{APP_CONFIG.name}</span>
         </div>
-        <div className="flex items-center gap-1.5">
-          <div className="inline-flex rounded-full bg-[var(--bg-elevated)] p-0.5 text-[11px] font-semibold">
-            {(['single', 'group'] as const).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => setCaptureMode(mode)}
-                className={`rounded-full px-2.5 py-1 transition-colors ${
-                  captureMode === mode
-                    ? 'bg-[var(--accent-primary)] text-white'
-                    : 'text-[var(--text-secondary)] hover:text-white'
-                }`}
-              >
-                {mode === 'single' ? '1 món' : 'Nhóm'}
-              </button>
-            ))}
-          </div>
-          <SettingsMenuButton isAuthenticated={Boolean(userId)} isAdmin={isAdmin} planId={planId} />
-        </div>
+
+        <button
+          type="button"
+          onClick={() => setSaveAsDraft((v) => !v)}
+          className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-[12px] font-semibold transition-colors ${
+            saveAsDraft
+              ? 'border-white/20 bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
+              : 'border-white/15 bg-white text-black'
+          }`}
+        >
+          {saveAsDraft ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+          <span>{saveAsDraft ? 'Lưu nháp' : 'Lên kệ ngay'}</span>
+        </button>
       </header>
 
-      {/* Live queue status strip */}
       {(inflightCount > 0 || queuedCount > 0 || errorMessage) && (
-        <div className="flex shrink-0 items-center justify-between gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-[12px]">
+        <div className="flex shrink-0 items-center justify-between gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-1.5 text-[12px]">
           {errorMessage ? (
             <span className="flex min-w-0 items-center gap-1.5 text-[var(--status-sold)]">
               <AlertCircle className="h-3.5 w-3.5 shrink-0" />
@@ -133,15 +200,17 @@ export function CameraWorkspace({ userId, isAdmin = false, planId = 'free' }: Ca
           ) : (
             <span className="flex items-center gap-1.5 text-[var(--text-secondary)]">
               {inflightCount > 0 ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent-primary)]" />
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-white" />
               ) : (
-                <CheckCircle2 className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                <CheckCircle2 className="h-3.5 w-3.5 text-[var(--status-available)]" />
               )}
-              {inflightCount > 0 ? `Đang gửi ${inflightCount} món...` : 'Đã gửi vào hàng đợi xử lý'}
+              {inflightCount > 0
+                ? `Đang tải lên ${inflightCount} món...`
+                : 'Đã gửi vào hàng đợi AI (<3 giây)'}
             </span>
           )}
-          <Link href="/" className="shrink-0 font-semibold text-[var(--accent-primary)]">
-            {queuedCount > 0 ? `Xem ${queuedCount} món` : 'Xem kho'}
+          <Link href="/" className="shrink-0 font-semibold text-white underline-offset-2 hover:underline">
+            {queuedCount > 0 ? `Xem ${queuedCount} món` : 'Kệ hàng'}
           </Link>
         </div>
       )}
@@ -152,9 +221,9 @@ export function CameraWorkspace({ userId, isAdmin = false, planId = 'free' }: Ca
 
       {!userId && (
         <Link href="/login" className="w-full shrink-0">
-          <ActionButton variant="surface" fullWidth>
+          <ActionButton variant="primary" fullWidth>
             <LogIn className="h-5 w-5" />
-            Đăng nhập để nhập kho
+            Đăng nhập để đăng bán
           </ActionButton>
         </Link>
       )}

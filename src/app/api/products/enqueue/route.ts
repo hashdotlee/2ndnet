@@ -1,19 +1,37 @@
 import { after, NextResponse } from 'next/server';
+import { z } from 'zod';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { inngest } from '@/lib/inngest';
+import { invalidateSellerStorefrontCache } from '@/lib/cache-tags';
 import { CAPTURE_PROVINCE_KEY } from '@/lib/location';
-import type { CaptionStyle, PricingScenario } from '@/lib/posting-strategy';
 import { checkDailyAiQuota } from '@/lib/rate-limit';
+import { uploadPublicObject } from '@/lib/storage';
 import { validateUploadedImageBuffer } from '@/lib/upload-validator';
 import {
   executeQueuedProductAnalysis,
   markQueuedProductFailed,
-  uploadStagedMediaToR2,
-  type QueuedAnalysisOptions,
-  type StagedMediaPayload,
 } from '@/inngest/functions/analyze-product';
-import { checkMonthlyPostQuota, getEffectiveUserPlan } from '@/services/plans';
+import type { QuickCaptionTone } from '@/services/ai-analyzer';
+import { checkActiveShelfQuota } from '@/services/plans';
 import { UI_CONFIG } from '@/config/ui.config';
+
+const directEnqueueSchema = z.object({
+  productId: z.string().uuid(),
+  isDraft: z.boolean().optional(),
+  captionTone: z.enum(['concise', 'standard', 'storytelling']).optional(),
+  captureProvince: z.string().max(80).optional(),
+  images: z
+    .array(
+      z.object({
+        id: z.string().min(1),
+        path: z.string().min(1),
+        url: z.string().url(),
+        thumb_url: z.string().url().optional(),
+      })
+    )
+    .min(1)
+    .max(UI_CONFIG.camera.maxPhotosPerProduct),
+});
 
 export async function POST(request: Request) {
   try {
@@ -29,21 +47,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, message: 'Vui lòng đăng nhập trước.' }, { status: 401 });
     }
 
-    const [postQuota, aiQuota, plan] = await Promise.all([
-      checkMonthlyPostQuota(supabase, user.id),
+    const [shelfQuota, aiQuota] = await Promise.all([
+      checkActiveShelfQuota(supabase, user.id),
       checkDailyAiQuota(supabase, user.id),
-      getEffectiveUserPlan(supabase, user.id),
     ]);
-
-    if (!postQuota.allowed) {
-      return NextResponse.json(
-        {
-          ok: false,
-          message: `Bạn đã đạt giới hạn ${postQuota.limit} món/tháng của gói ${postQuota.plan.name}.`,
-        },
-        { status: 403 }
-      );
-    }
 
     if (!aiQuota.allowed) {
       return NextResponse.json(
@@ -52,155 +59,135 @@ export async function POST(request: Request) {
       );
     }
 
-    const formData = await request.formData();
-    const files = formData
-      .getAll('images')
-      .filter((entry): entry is File => entry instanceof File)
-      .slice(0, UI_CONFIG.camera.maxPhotosPerProduct);
+    const contentType = request.headers.get('content-type') ?? '';
+    let productId: string;
+    let isDraft = false;
+    let captionTone: QuickCaptionTone = 'standard';
+    let captureProvince = '';
+    let uploadedImages: Array<{ id: string; path: string; url: string; thumb_url?: string }> = [];
 
-    if (files.length === 0) {
-      return NextResponse.json({ ok: false, message: 'Cần ít nhất 1 ảnh sản phẩm.' }, { status: 400 });
-    }
-
-    const mode = formData.get('mode') === 'group' ? 'group' : 'single';
-    const enableWebSearch = plan.webSearchAi && formData.get('webSearch') === 'true';
-    const rawScenario = formData.get('pricingScenario');
-    const pricingScenario: PricingScenario =
-      rawScenario === 'clearance' ||
-      rawScenario === 'quick_pass' ||
-      rawScenario === 'standard' ||
-      rawScenario === 'collectible'
-        ? rawScenario
-        : 'standard';
-    const rawStyle = formData.get('captionStyle');
-    const captionStyle: CaptionStyle =
-      rawStyle === 'concise' ||
-      rawStyle === 'standard' ||
-      rawStyle === 'detailed' ||
-      rawStyle === 'storytelling'
-        ? rawStyle
-        : 'standard';
-    const captureProvince = String(formData.get('captureProvince') ?? '').trim();
-
-    // Validate buffers in memory (<1ms) — NO synchronous R2 network wait!
-    const productId = crypto.randomUUID();
-    const thumbEntry = formData.get('thumbnail');
-    let stagedThumb: StagedMediaPayload['thumb'] = null;
-    let instantPreviewImages: Array<{ id: string; path: string; url: string }> = [];
-
-    if (thumbEntry instanceof File) {
-      const thumbBuf = Buffer.from(await thumbEntry.arrayBuffer());
-      const thumbCheck = validateUploadedImageBuffer(thumbBuf, thumbEntry.type);
-      if (thumbCheck.ok) {
-        const thumbBase64 = thumbBuf.toString('base64');
-        stagedThumb = {
-          path: `${user.id}/${productId}/thumb.webp`,
-          base64: thumbBase64,
-          mimeType: thumbCheck.mimeType,
-        };
-        if (thumbBuf.byteLength <= 45_000) {
-          instantPreviewImages = [
-            {
-              id: 'img_preview',
-              path: stagedThumb.path,
-              url: `data:${thumbCheck.mimeType};base64,${thumbBase64}`,
-            },
-          ];
-        }
+    if (contentType.includes('application/json')) {
+      const parsed = directEnqueueSchema.safeParse(await request.json());
+      if (!parsed.success) {
+        return NextResponse.json(
+          { ok: false, message: parsed.error.issues[0]?.message ?? 'Dữ liệu ảnh không hợp lệ.' },
+          { status: 400 }
+        );
       }
+      productId = parsed.data.productId;
+      isDraft = Boolean(parsed.data.isDraft);
+      captionTone = parsed.data.captionTone ?? 'standard';
+      captureProvince = (parsed.data.captureProvince ?? '').trim();
+      uploadedImages = parsed.data.images;
+    } else {
+      // Fallback FormData upload (for local dev without R2 presign)
+      const formData = await request.formData();
+      const files = formData
+        .getAll('images')
+        .filter((entry): entry is File => entry instanceof File)
+        .slice(0, UI_CONFIG.camera.maxPhotosPerProduct);
+
+      if (files.length === 0) {
+        return NextResponse.json(
+          { ok: false, message: 'Cần ít nhất 1 ảnh sản phẩm.' },
+          { status: 400 }
+        );
+      }
+
+      productId = crypto.randomUUID();
+      isDraft = formData.get('isDraft') === 'true';
+      const rawTone = formData.get('captionTone');
+      captionTone =
+        rawTone === 'concise' || rawTone === 'storytelling' ? rawTone : 'standard';
+      captureProvince = String(formData.get('captureProvince') ?? '').trim();
+
+      uploadedImages = await Promise.all(
+        files.map(async (file, idx) => {
+          const buffer = Buffer.from(await file.arrayBuffer());
+          const check = validateUploadedImageBuffer(buffer, file.type);
+          if (!check.ok) throw new Error(check.message);
+          const path = `${user.id}/${productId}/${idx + 1}.webp`;
+          const url = await uploadPublicObject({
+            path,
+            buffer,
+            contentType: check.mimeType,
+            supabaseFallback: supabase,
+          });
+          return { id: `img_${idx + 1}`, path, url };
+        })
+      );
     }
 
-    const stagedFiles = await Promise.all(
-      files.map(async (file, idx) => {
-        const buffer = Buffer.from(await file.arrayBuffer());
-        const check = validateUploadedImageBuffer(buffer, file.type);
-        if (!check.ok) throw new Error(check.message);
-        return {
-          id: `img_${idx + 1}`,
-          path: `${user.id}/${productId}/${idx + 1}.webp`,
-          base64: buffer.toString('base64'),
-          mimeType: check.mimeType,
-        };
-      })
-    );
-
-    const { count: existingCount } = await supabase
-      .from('products')
-      .select('id', { count: 'exact', head: true })
-      .eq('seller_id', user.id);
-    const shortCode = `KHO-${String((existingCount ?? 0) + 1).padStart(3, '0')}`;
+    if (!isDraft && !shelfQuota.allowed) {
+      return NextResponse.json(
+        {
+          ok: false,
+          message: `Gói Free tối đa ${shelfQuota.limit} món đang bán trên kệ. Hãy lưu nháp, đánh dấu Đã bán món cũ, hoặc mở khóa Pro Early Access.`,
+        },
+        { status: 403 }
+      );
+    }
 
     const initialAttributes: Record<string, string> = {
-      inventory_status: 'in_vault',
-      short_code: shortCode,
       ...(captureProvince ? { [CAPTURE_PROVINCE_KEY]: captureProvince } : {}),
     };
 
-    const baseRow = {
+    const { error: insertError } = await supabase.from('products').insert({
       id: productId,
       seller_id: user.id,
-      title: 'Đang xử lý...',
+      title: 'Đang phân tích...',
       queue_status: 'queued',
-      sale_status: 'available',
-      images: instantPreviewImages,
+      sale_status: isDraft ? 'draft' : 'available',
+      images: uploadedImages,
       attributes: initialAttributes,
-    };
-
-    let { error: insertError } = await supabase.from('products').insert({
-      ...baseRow,
-      short_code: shortCode,
-      inventory_status: 'in_vault',
-      inbound_at: new Date().toISOString(),
     });
-
-    if (insertError && insertError.message.toLowerCase().includes('column')) {
-      const retry = await supabase.from('products').insert(baseRow);
-      insertError = retry.error;
-    }
 
     if (insertError) {
       return NextResponse.json({ ok: false, message: insertError.message }, { status: 500 });
     }
 
-    const stagedPayload: StagedMediaPayload = {
-      sellerId: user.id,
-      thumb: stagedThumb,
-      files: stagedFiles,
-    };
+    await invalidateSellerStorefrontCache(supabase, user.id);
 
-    const analysisOptions: QueuedAnalysisOptions = {
-      mode,
-      webSearch: enableWebSearch,
-      pricingScenario,
-      captionStyle,
-    };
+    const hasInngestCloud =
+      Boolean(process.env.INNGEST_EVENT_KEY) && process.env.INNGEST_EVENT_KEY !== 'local';
 
-    // Upload full-res buffers directly to Cloudflare R2 inside Next.js after() (zero Redis size limit!)
-    // then hand off AI analysis to Inngest (or run inline fallback) once R2 URLs are persisted.
-    after(async () => {
+    if (hasInngestCloud) {
       try {
-        const inlineImgs = await uploadStagedMediaToR2(productId, stagedPayload);
-        try {
-          await inngest.send({
-            name: 'product/analyze.requested',
-            data: {
+        await inngest.send({
+          name: 'product/analyze.requested',
+          data: { productId, sellerId: user.id, captionTone },
+        });
+      } catch {
+        after(async () => {
+          try {
+            await executeQueuedProductAnalysis(productId, { captionTone });
+          } catch (err) {
+            await markQueuedProductFailed(
               productId,
-              sellerId: user.id,
-              ...analysisOptions,
-            },
-          });
-        } catch {
-          await executeQueuedProductAnalysis(productId, analysisOptions, inlineImgs);
-        }
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Lỗi tải ảnh R2 / phân tích AI.';
-        await markQueuedProductFailed(productId, msg);
+              err instanceof Error ? err.message : 'Lỗi phân tích AI.'
+            );
+          }
+        });
       }
-    });
+    } else {
+      after(async () => {
+        try {
+          await executeQueuedProductAnalysis(productId, { captionTone });
+        } catch (err) {
+          await markQueuedProductFailed(
+            productId,
+            err instanceof Error ? err.message : 'Lỗi phân tích AI.'
+          );
+        }
+      });
+    }
 
-    return NextResponse.json({ ok: true, productId, shortCode }, { status: 202 });
+    return NextResponse.json(
+      { ok: true, productId, status: 'queued' },
+      { status: 202 }
+    );
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Lỗi máy chủ khi đẩy vào hàng đợi.';
+    const message = err instanceof Error ? err.message : 'Không thể đẩy vào hàng đợi.';
     return NextResponse.json({ ok: false, message }, { status: 500 });
   }
 }

@@ -45,13 +45,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, message: 'Mã Coupon đã hết lượt sử dụng.' }, { status: 400 });
     }
 
-    const planId = coupon.plan_id as Exclude<PlanId, 'free'>;
+    const planId: Exclude<PlanId, 'free'> = 'pro';
     const planDef = PLANS[planId];
     const now = new Date();
     const endsAt = new Date(now.getTime() + coupon.duration_days * 24 * 60 * 60 * 1000);
-    const paidAmount = Math.round(
-      planDef.priceVnd * ((100 - coupon.discount_percent) / 100)
-    );
+    const paidAmount = 0;
 
     const { error: profileErr } = await admin
       .from('profiles')
@@ -74,7 +72,7 @@ export async function POST(request: Request) {
         user_id: user.id,
         plan_id: planId,
         coupon_code: coupon.code,
-        original_amount_vnd: planDef.priceVnd,
+        original_amount_vnd: 0,
         paid_amount_vnd: paidAmount,
         status: 'active',
         starts_at: now.toISOString(),

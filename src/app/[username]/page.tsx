@@ -7,6 +7,7 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { upstashGetJson, upstashSetJson } from '@/lib/upstash';
 import { formatVnd } from '@/lib/links';
 import { buildStorefrontJsonLd } from '@/lib/jsonld';
+import { resolveEffectivePlan } from '@/services/plans';
 import { StorefrontGallery } from '@/components/features/storefront/StorefrontGallery';
 import type {
   PublicProduct,
@@ -34,13 +35,30 @@ const loadStorefront = cache(async (username: string): Promise<StorefrontDataPay
   const supabase = await createSupabaseServerClient();
   if (!supabase) return null;
 
-  const { data: seller } = await supabase
+  const { data: sellerRow } = await supabase
     .from('profiles')
-    .select('id, username, display_name, zalo_phone, messenger_link, accent_color, banner_url')
+    .select(
+      'id, username, display_name, zalo_phone, messenger_link, accent_color, banner_url, plan_id, plan_expires_at'
+    )
     .eq('username', username)
     .single();
 
-  if (!seller) return null;
+  if (!sellerRow) return null;
+
+  const effectivePlan = resolveEffectivePlan(
+    (sellerRow as { plan_id?: string | null }).plan_id,
+    (sellerRow as { plan_expires_at?: string | null }).plan_expires_at
+  );
+
+  const seller: PublicSeller = {
+    username: sellerRow.username,
+    display_name: sellerRow.display_name,
+    zalo_phone: sellerRow.zalo_phone,
+    messenger_link: sellerRow.messenger_link,
+    accent_color: sellerRow.accent_color,
+    banner_url: sellerRow.banner_url,
+    is_pro: effectivePlan.id === 'pro',
+  };
 
   const [{ data: products }, { data: schemas }] = await Promise.all([
     supabase
@@ -48,16 +66,15 @@ const loadStorefront = cache(async (username: string): Promise<StorefrontDataPay
       .select(
         'id, category_slug, title, brand, condition_percent, condition_notes, listed_price, suggested_price_min, suggested_price_max, sale_status, ai_caption, images, attributes'
       )
-      .eq('seller_id', seller.id)
+      .eq('seller_id', sellerRow.id)
       .eq('queue_status', 'ready')
+      .neq('sale_status', 'draft')
       .order('created_at', { ascending: false })
       .limit(100),
     supabase.from('category_schemas').select('slug, display_name, attribute_definitions'),
   ]);
 
-  const publicProducts = ((products ?? []) as PublicProduct[]).filter(
-    (p) => p.attributes?.inventory_status !== 'in_vault' && p.attributes?.inventory_status !== 'archived'
-  );
+  const publicProducts = (products ?? []) as PublicProduct[];
 
   const categoryNames: Record<string, string> = {};
   const schemaLabels: Record<string, AttributeDefinition[]> = {};
@@ -72,7 +89,7 @@ const loadStorefront = cache(async (username: string): Promise<StorefrontDataPay
   });
 
   const payload: StorefrontDataPayload = {
-    seller: seller as PublicSeller,
+    seller,
     products: publicProducts,
     categoryNames,
     schemaLabels,

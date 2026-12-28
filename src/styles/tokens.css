@@ -1,21 +1,23 @@
 :root {
-  /* 1. Color Palette - Sleek Charcoal & Warm Emerald Accent */
-  --bg-canvas: #0f0f12;
-  --bg-surface: #18181d;
-  --bg-elevated: #23232b;
-  --bg-overlay: rgba(15, 15, 18, 0.72);
+  /* 1. Color Palette - Threads / Locket Sleek Deep Dark & High-Contrast White CTA */
+  --bg-canvas: #09090b;
+  --bg-surface: #121215;
+  --bg-elevated: #1c1c21;
+  --bg-overlay: rgba(9, 9, 11, 0.78);
 
-  --text-primary: #f5f5f7;
+  --text-primary: #fafafa;
   --text-secondary: #a1a1aa;
   --text-muted: #71717a;
 
-  --accent-primary: #10b981;
-  --accent-hover: #059669;
-  --accent-foreground: #ffffff;
+  /* High-contrast monochrome primary CTA (Shop Pro can override --accent-primary on storefront) */
+  --accent-primary: #fafafa;
+  --accent-hover: #e4e4e7;
+  --accent-foreground: #09090b;
 
   --status-available: #10b981;
   --status-reserved: #f59e0b;
   --status-sold: #ef4444;
+  --status-draft: #71717a;
   --status-queued: #3b82f6;
   --border-subtle: rgba(255, 255, 255, 0.08);
 
@@ -38,7 +40,7 @@
 
   --radius-sm: 10px;
   --radius-md: 16px;
-  --radius-lg: 28px;
+  --radius-lg: 24px;
   --radius-full: 9999px;
 
   /* 4. Touch & Motion */

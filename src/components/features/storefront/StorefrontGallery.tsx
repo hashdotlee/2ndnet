@@ -3,30 +3,17 @@
 import { useCallback, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { BookImage, Check, Link2, Search, Share2 } from 'lucide-react';
+import { Check, MessageCircle, Search, Send, Share2 } from 'lucide-react';
 import { APP_CONFIG } from '@/config/app.config';
-import {
-  InfoTrigger,
-  LegalComplianceInfo,
-  PullToRefresh,
-} from '@/components/ui';
+import { InfoTrigger, LegalComplianceInfo, PullToRefresh } from '@/components/ui';
 import { ProductGridCard } from '@/components/ui/ProductGridCard';
 import { ShopThemeBackdrop } from '@/components/ui/ShopThemeBackdrop';
-import { isPromoActive } from '@/lib/break-even-discount';
 import { formatVnd } from '@/lib/links';
 import type { AttributeDefinition } from '@/schemas/category.schema';
 import type { PublicProduct, PublicSeller } from './ShortsReelsFeed';
 
 const ShortsReelsFeed = dynamic(
   () => import('./ShortsReelsFeed').then((m) => m.ShortsReelsFeed),
-  { ssr: false }
-);
-
-const PromoCatalogModal = dynamic(
-  () =>
-    import('@/components/features/share/PromoCatalogModal').then(
-      (m) => m.PromoCatalogModal
-    ),
   { ssr: false }
 );
 
@@ -51,9 +38,7 @@ export function StorefrontGallery({
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [onlyAvailable, setOnlyAvailable] = useState(true);
   const [reelsProductId, setReelsProductId] = useState<string | null>(initialItemId);
-  const [shareMenuOpen, setShareMenuOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
-  const [catalogOpen, setCatalogOpen] = useState(false);
 
   async function handleCopyStorefrontLink() {
     await navigator.clipboard.writeText(`${window.location.origin}/${seller.username}`);
@@ -64,6 +49,11 @@ export function StorefrontGallery({
   const handleSelectReels = useCallback((id: string) => {
     setReelsProductId(id);
   }, []);
+
+  const availableCount = useMemo(
+    () => products.filter((p) => p.sale_status === 'available').length,
+    [products]
+  );
 
   const categories = useMemo(() => {
     const slugs = new Set(
@@ -85,222 +75,193 @@ export function StorefrontGallery({
     });
   }, [products, query, selectedCategory, onlyAvailable]);
 
-  const themeStyle = seller.accent_color
-    ? ({ '--accent-primary': seller.accent_color } as React.CSSProperties)
-    : undefined;
+  const themeStyle =
+    seller.is_pro && seller.accent_color
+      ? ({ '--accent-primary': seller.accent_color } as React.CSSProperties)
+      : undefined;
 
   return (
     <PullToRefresh>
-    <div
-      style={themeStyle}
-      className="relative mx-auto min-h-[100dvh] w-full max-w-[1080px] text-[var(--text-primary)]"
-    >
-      {seller.banner_url && (
-        <ShopThemeBackdrop
-          initialAccentColor={seller.accent_color}
-          initialBannerUrl={seller.banner_url}
-          listenGlobalUpdates={false}
-        />
-      )}
-      <div className="relative z-10">
-      <Link
-        href="/login"
-        className="flex h-8 w-full items-center overflow-hidden bg-[var(--accent-primary)] text-[12px] font-semibold text-white"
+      <div
+        style={themeStyle}
+        className="relative mx-auto flex min-h-[100dvh] w-full max-w-[1080px] flex-col text-[var(--text-primary)]"
       >
-        <div
-          className="flex w-max shrink-0 whitespace-nowrap"
-          style={{ animation: 'marqueeScroll 22s linear infinite' }}
-        >
-          <span className="px-6">
-            ✨ Mở gian hàng đồ 2nd miễn phí tại {APP_CONFIG.domain} · Đăng nhập nhận ngay 30 ngày
-            gói Pro miễn phí →
-          </span>
-          <span className="px-6">
-            ✨ Mở gian hàng đồ 2nd miễn phí tại {APP_CONFIG.domain} · Đăng nhập nhận ngay 30 ngày
-            gói Pro miễn phí →
-          </span>
-        </div>
-      </Link>
-
-      <header className="sticky top-0 z-20 space-y-2 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 px-3 py-3 backdrop-blur-md md:mt-3 md:rounded-2xl md:border md:px-5 md:py-4">
-        <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <h1 className="truncate text-[var(--text-lg)] font-bold tracking-tight">
-              {seller.display_name}
-            </h1>
-            <p className="truncate text-[var(--text-xs)] text-[var(--text-secondary)]">
-              {subtitle ?? `@${seller.username}`}
-            </p>
-          </div>
-          <div className="flex shrink-0 items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setOnlyAvailable((v) => !v)}
-              className={`min-h-[36px] whitespace-nowrap rounded-full px-3 text-[13px] font-semibold transition-colors ${
-                onlyAvailable
-                  ? 'bg-[var(--accent-primary)] text-white'
-                  : 'bg-[var(--bg-elevated)] text-white'
-              }`}
-            >
-              Còn hàng
-            </button>
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setShareMenuOpen((v) => !v)}
-                aria-label="Chia sẻ gian hàng"
-                className="flex h-[var(--touch-target)] w-[var(--touch-target)] items-center justify-center rounded-full bg-[var(--bg-elevated)] text-white active:scale-95"
-              >
-                {copiedLink ? (
-                  <Check className="h-4 w-4 text-[var(--accent-primary)]" />
-                ) : (
-                  <Share2 className="h-4 w-4" />
-                )}
-              </button>
-              {shareMenuOpen && (
-                <>
-                  <button
-                    type="button"
-                    aria-label="Đóng menu chia sẻ"
-                    onClick={() => setShareMenuOpen(false)}
-                    className="fixed inset-0 z-30"
-                  />
-                  <div className="absolute right-0 z-40 mt-2 w-56 overflow-hidden rounded-[14px] border border-white/15 bg-[var(--bg-surface)]/95 p-1.5 shadow-2xl backdrop-blur-xl">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShareMenuOpen(false);
-                        void handleCopyStorefrontLink();
-                      }}
-                      className="flex w-full items-center gap-2.5 rounded-[10px] px-3 py-2.5 text-left text-[13px] font-semibold text-white transition-colors hover:bg-white/10"
-                    >
-                      <Link2 className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
-                      <span>Chia sẻ link gian hàng</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShareMenuOpen(false);
-                        setCatalogOpen(true);
-                      }}
-                      className="flex w-full items-center gap-2.5 rounded-[10px] px-3 py-2.5 text-left text-[13px] font-semibold text-white transition-colors hover:bg-white/10"
-                    >
-                      <BookImage className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
-                      <span>Tải ảnh Catalog quảng cáo</span>
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
-            <InfoTrigger
-              title="Thông tin & Miễn trừ trách nhiệm"
-              ariaLabel="Xem thông tin pháp lý và miễn trừ trách nhiệm"
-              content={<LegalComplianceInfo />}
-            />
-          </div>
-        </div>
-
-        <div className="relative">
-          <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Tìm món đồ..."
-            className="min-h-[44px] w-full rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] pr-3 pl-9 text-[var(--text-base)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+        {seller.is_pro && seller.banner_url && (
+          <ShopThemeBackdrop
+            initialAccentColor={seller.accent_color}
+            initialBannerUrl={seller.banner_url}
+            listenGlobalUpdates={false}
           />
-        </div>
+        )}
 
-        {categories.length > 1 && (
-          <div className="flex gap-1.5 overflow-x-auto pb-0.5">
-            <button
-              type="button"
-              onClick={() => setSelectedCategory('all')}
-              className={`shrink-0 rounded-full px-3 py-1.5 text-[13px] font-semibold ${
-                selectedCategory === 'all'
-                  ? 'bg-[var(--accent-primary)] text-white'
-                  : 'bg-[var(--bg-elevated)] text-white'
-              }`}
-            >
-              Tất cả
-            </button>
-            {categories.map((slug) => (
+        <div className="relative z-10 flex flex-1 flex-col">
+          <header className="sticky top-0 z-20 space-y-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/85 px-4 py-3.5 backdrop-blur-xl md:mt-3 md:rounded-2xl md:border md:px-5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h1 className="truncate text-[var(--text-lg)] font-bold tracking-tight text-white">
+                  {seller.display_name}
+                </h1>
+                <p className="truncate text-[12px] text-[var(--text-secondary)]">
+                  {subtitle ?? `@${seller.username} · ${availableCount} món đang bán`}
+                </p>
+              </div>
+
+              <div className="flex shrink-0 items-center gap-1.5">
+                {seller.zalo_phone && (
+                  <a
+                    href={`https://zalo.me/${seller.zalo_phone.replace(/\D/g, '')}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="Nhắn Zalo chủ shop"
+                    className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-black active:scale-95"
+                  >
+                    <MessageCircle className="h-4 w-4" />
+                  </a>
+                )}
+                {seller.messenger_link && (
+                  <a
+                    href={
+                      seller.messenger_link.startsWith('http')
+                        ? seller.messenger_link
+                        : `https://m.me/${seller.messenger_link.replace(/^@/, '')}`
+                    }
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="Nhắn Messenger chủ shop"
+                    className="flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-white active:scale-95"
+                  >
+                    <Send className="h-4 w-4" />
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void handleCopyStorefrontLink()}
+                  aria-label="Copy link gian hàng"
+                  className="flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-white active:scale-95"
+                >
+                  {copiedLink ? (
+                    <Check className="h-4 w-4 text-emerald-400" />
+                  ) : (
+                    <Share2 className="h-4 w-4" />
+                  )}
+                </button>
+                <InfoTrigger
+                  title="Thông tin & Miễn trừ trách nhiệm"
+                  ariaLabel="Xem thông tin pháp lý"
+                  content={<LegalComplianceInfo />}
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
+                <input
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Tìm món đồ trong shop..."
+                  className="h-10 w-full rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] pr-3 pl-9 text-[14px] text-white placeholder:text-[var(--text-muted)] focus:border-white/25 focus:outline-none"
+                />
+              </div>
               <button
-                key={slug}
                 type="button"
-                onClick={() => setSelectedCategory(slug)}
-                className={`shrink-0 rounded-full px-3 py-1.5 text-[13px] font-semibold ${
-                  selectedCategory === slug
-                    ? 'bg-[var(--accent-primary)] text-white'
-                    : 'bg-[var(--bg-elevated)] text-white'
+                onClick={() => setOnlyAvailable((v) => !v)}
+                className={`h-10 shrink-0 rounded-[12px] px-3 text-[12px] font-semibold transition-colors ${
+                  onlyAvailable
+                    ? 'bg-white text-black'
+                    : 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
                 }`}
               >
-                {categoryNames[slug] ?? slug}
+                Còn hàng
               </button>
-            ))}
-          </div>
-        )}
-      </header>
+            </div>
 
-      <main className="p-2">
-        {filtered.length === 0 ? (
-          <div className="flex min-h-[50dvh] items-center justify-center text-[var(--text-base)] text-[var(--text-secondary)]">
-            Không tìm thấy sản phẩm phù hợp
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 md:gap-4">
-            {filtered.map((item) => {
-              const promoActive = isPromoActive(item.attributes);
-              const discountPct =
-                promoActive && typeof item.attributes?.promo_discount_percent === 'number'
-                  ? item.attributes.promo_discount_percent
-                  : null;
-              const origPrice =
-                promoActive && typeof item.attributes?.promo_original_price === 'number'
-                  ? item.attributes.promo_original_price
-                  : null;
-              return (
-                <ProductGridCard
-                  key={item.id}
-                  id={item.id}
-                  title={item.title}
-                  priceText={formatVnd(item.listed_price)}
-                  originalPriceText={
-                    origPrice && origPrice > (item.listed_price ?? 0)
-                      ? formatVnd(origPrice)
-                      : null
-                  }
-                  discountPercent={discountPct}
-                  conditionPercent={item.condition_percent}
-                  status={item.sale_status}
-                  images={item.images}
-                  onSelect={handleSelectReels}
-                />
-              );
-            })}
-          </div>
+            {categories.length > 1 && (
+              <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+                <button
+                  type="button"
+                  onClick={() => setSelectedCategory('all')}
+                  className={`shrink-0 rounded-full px-3 py-1 text-[12px] font-semibold ${
+                    selectedCategory === 'all'
+                      ? 'bg-white text-black'
+                      : 'bg-[var(--bg-surface)] text-[var(--text-secondary)]'
+                  }`}
+                >
+                  Tất cả
+                </button>
+                {categories.map((slug) => (
+                  <button
+                    key={slug}
+                    type="button"
+                    onClick={() => setSelectedCategory(slug)}
+                    className={`shrink-0 rounded-full px-3 py-1 text-[12px] font-semibold ${
+                      selectedCategory === slug
+                        ? 'bg-white text-black'
+                        : 'bg-[var(--bg-surface)] text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    {categoryNames[slug] ?? slug}
+                  </button>
+                ))}
+              </div>
+            )}
+          </header>
+
+          <main className="flex-1 p-3">
+            {filtered.length === 0 ? (
+              <div className="flex min-h-[45dvh] items-center justify-center text-[14px] text-[var(--text-secondary)]">
+                Không tìm thấy sản phẩm phù hợp
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 md:gap-3.5">
+                {filtered.map((item) => {
+                  const priceText = item.listed_price
+                    ? formatVnd(item.listed_price)
+                    : item.suggested_price_min
+                      ? `~${formatVnd(item.suggested_price_min)}`
+                      : 'Liên hệ';
+                  return (
+                    <ProductGridCard
+                      key={item.id}
+                      id={item.id}
+                      title={item.title}
+                      priceText={priceText}
+                      conditionPercent={item.condition_percent}
+                      status={item.sale_status}
+                      images={item.images}
+                      onSelect={handleSelectReels}
+                    />
+                  );
+                })}
+              </div>
+            )}
+          </main>
+
+          {/* Subtle viral footer badge (hidden for Shop Pro) */}
+          {!seller.is_pro && (
+            <footer className="border-t border-[var(--border-subtle)] px-4 py-6 text-center">
+              <Link
+                href="/"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2 text-[12px] font-medium text-[var(--text-secondary)] transition-colors hover:text-white"
+              >
+                <span>Tạo gian hàng đồ 2nd miễn phí với</span>
+                <strong className="font-bold text-white">{APP_CONFIG.name}</strong>
+              </Link>
+            </footer>
+          )}
+        </div>
+
+        {reelsProductId && (
+          <ShortsReelsFeed
+            seller={seller}
+            products={filtered.length > 0 ? filtered : products}
+            schemaLabels={schemaLabels}
+            initialProductId={reelsProductId}
+            onClose={() => setReelsProductId(null)}
+          />
         )}
-      </main>
       </div>
-
-      {reelsProductId && filtered.length > 0 && (
-        <ShortsReelsFeed
-          seller={seller}
-          products={filtered}
-          schemaLabels={schemaLabels}
-          initialProductId={reelsProductId}
-          onClose={() => setReelsProductId(null)}
-        />
-      )}
-      <PromoCatalogModal
-        open={catalogOpen}
-        onClose={() => setCatalogOpen(false)}
-        shopName={seller.display_name || `@${seller.username}`}
-        shopUrl={`${APP_CONFIG.domain}/${seller.username}`}
-        items={filtered.filter((p) => p.sale_status !== 'sold')}
-        contactNote={seller.zalo_phone ? `Zalo: ${seller.zalo_phone}` : undefined}
-      />
-    </div>
     </PullToRefresh>
   );
 }

@@ -1,11 +1,4 @@
 import { getProductProvince } from './location';
-import { isGroupPost, parseGroupItems } from './group-items';
-import {
-  formatDimensionNumbers,
-  formatRelativeComparison,
-  getDimensionSourceBadge,
-  getProductDimensions,
-} from './dimensions';
 import {
   NEGOTIATION_NOTE_META,
   PRICING_SCENARIO_META,
@@ -62,34 +55,8 @@ export function buildSharePayload(
     lines.push(`📍 Khu vực: ${province}`);
   }
 
-  const dims = getProductDimensions(product.attributes);
-  if (dims) {
-    const numStr = formatDimensionNumbers(dims);
-    const relStr = formatRelativeComparison(dims);
-    const badgeStr = getDimensionSourceBadge(dims);
-    const extra = [relStr, badgeStr].filter(Boolean).join(' · ');
-    if (numStr) {
-      lines.push(`📐 Kích thước: ${numStr}${extra ? ` (${extra})` : ''}`);
-    }
-  }
-
   if (product.ai_caption?.trim()) {
     lines.push('', product.ai_caption.trim());
-  }
-
-  const groupItems = isGroupPost(product.attributes)
-    ? parseGroupItems(product.attributes)
-    : [];
-
-  if (groupItems.length > 0) {
-    lines.push('', `Danh sách trong nhóm (${groupItems.length} món):`);
-    groupItems.forEach((item, idx) => {
-      const cond = item.condition_percent ? ` (${item.condition_percent}%)` : '';
-      const itemPrice =
-        item.listed_price !== null ? ` — ${formatVnd(item.listed_price)}` : '';
-      lines.push(`${idx + 1}. ${item.name}${cond}${itemPrice}`);
-    });
-    lines.push('👉 Cần xem ảnh chi tiết món nào inbox shop chụp riêng nhé!');
   }
 
   if (product.condition_notes?.trim() && captionStyle === 'detailed') {

@@ -1,7 +1,9 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Download } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { Crown, Download, LogOut, ShieldCheck } from 'lucide-react';
 import {
   ActionButton,
   BottomNav,
@@ -9,9 +11,9 @@ import {
   LegalComplianceInfo,
   PullToRefresh,
 } from '@/components/ui';
-import { APP_CONFIG } from '@/config/app.config';
 import { PLANS, type PlanId } from '@/config/plans.config';
 import { formatVnd } from '@/lib/links';
+import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import {
   buildFinanceCsv,
   type DailyRevenuePoint,
@@ -19,9 +21,9 @@ import {
   type FinanceSummary,
 } from '@/services/finance';
 import { DailyRevenueChart } from './DailyRevenueChart';
-import { SalesStrategyCard } from './SalesStrategyCard';
-import { BreakEvenDiscountCard } from './BreakEvenDiscountCard';
-import { SettingsMenuButton } from '@/components/features/settings/SettingsMenuButton';
+import { ShopSettingsCard } from './ShopSettingsCard';
+import { WatermarkSettingsSection } from '@/components/features/settings/WatermarkSettingsSection';
+import { PostingStrategySettingsSection } from '@/components/features/settings/PostingStrategySettingsSection';
 
 interface FinanceDashboardProps {
   displayName: string;
@@ -36,6 +38,10 @@ interface FinanceDashboardProps {
   rows: FinanceProductRow[];
 }
 
+/**
+ * Unified Tab 3: "Shop & Doanh thu"
+ * Combines compact revenue stats + shop profile + 1-toggle Watermark + 3-chip AI Tone + Early Access Pro.
+ */
 export function FinanceDashboard({
   displayName,
   isAdmin = false,
@@ -48,6 +54,9 @@ export function FinanceDashboard({
   nextDayForecastVnd,
   rows,
 }: FinanceDashboardProps) {
+  const router = useRouter();
+  const [signingOut, setSigningOut] = useState(false);
+
   function handleExportCsv() {
     const csv = buildFinanceCsv(rows);
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -59,138 +68,160 @@ export function FinanceDashboard({
     URL.revokeObjectURL(url);
   }
 
+  async function handleSignOut() {
+    setSigningOut(true);
+    try {
+      const supabase = createSupabaseBrowserClient();
+      await supabase.auth.signOut();
+      router.push('/');
+      router.refresh();
+    } finally {
+      setSigningOut(false);
+    }
+  }
+
   return (
     <PullToRefresh>
-    <div className="flex min-h-[100dvh] flex-col pb-6">
-      <header className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/65 px-4 py-3 backdrop-blur-md md:mt-3 md:rounded-2xl md:border md:px-6">
-        <div className="flex min-w-0 items-center gap-2">
-          <Link
-            href="/"
-            aria-label="Quay về gian hàng"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--bg-elevated)] text-white active:scale-95"
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </Link>
-          <h1 className="truncate text-[var(--text-lg)] font-bold tracking-tight">
-            Tài chính · {displayName}
-          </h1>
-        </div>
-        <div className="flex items-center gap-1">
-          <SettingsMenuButton
-            isAuthenticated
-            isAdmin={isAdmin}
-            planId={planId}
-            username={username}
-            zaloPhone={zaloPhone}
-            messengerLink={messengerLink}
-          />
-          <InfoTrigger
-          title="Lưu ý ước tính thuế"
-          content={
-            <div className="space-y-2 text-[var(--text-sm)] leading-relaxed">
-              <p>
-                Công thức tham khảo hộ/cá nhân kinh doanh thương mại:{' '}
-                <strong>1% GTGT + 0.5% TNCN = 1.5% doanh thu</strong> khi doanh thu năm vượt ngưỡng{' '}
-                <strong>{formatVnd(summary.taxThresholdVnd)}</strong>.
-              </p>
-              <p className="text-[var(--text-muted)]">
-                Số liệu ước tính tham khảo hỗ trợ quản lý cá nhân, không phải tờ khai hay tư vấn
-                thuế chính thức.
-              </p>
-              <LegalComplianceInfo />
-            </div>
-          }
-        />
-        </div>
-      </header>
-
-      <section className="space-y-4 p-4 md:px-0 md:py-5">
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
-          <div className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
-            <p className="text-[var(--text-sm)] text-[var(--text-secondary)]">Doanh thu năm nay</p>
-            <p className="mt-1 text-[var(--text-2xl)] font-bold text-[var(--accent-primary)]">
-              {formatVnd(summary.annualRevenueVnd)}
-            </p>
-            <p className="mt-1 text-[var(--text-sm)] text-[var(--text-secondary)]">
-              Tháng này:{' '}
-              <strong className="text-[var(--text-primary)]">
-                {formatVnd(summary.monthlyRevenueVnd)}
-              </strong>
+      <div className="flex min-h-[100dvh] flex-col pb-24">
+        <header className="sticky top-0 z-20 flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/85 px-4 py-3 backdrop-blur-xl">
+          <div className="min-w-0">
+            <h1 className="truncate text-[var(--text-lg)] font-bold tracking-tight text-white">
+              Shop &amp; Doanh thu
+            </h1>
+            <p className="truncate text-[12px] text-[var(--text-secondary)]">
+              {displayName} · Gói {PLANS[planId].name}
             </p>
           </div>
-
-          <div className="grid grid-cols-3 gap-2 md:col-span-3 md:gap-3">
-            {[
-              { label: 'Đã bán', value: summary.soldCount, amount: summary.soldTotalVnd },
-              { label: 'Đang bán', value: summary.availableCount, amount: summary.availableTotalVnd },
-              { label: 'Giữ hàng', value: summary.reservedCount, amount: summary.reservedTotalVnd },
-            ].map((stat) => (
-              <div
-                key={stat.label}
-                className="flex flex-col justify-center rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 text-center"
+          <div className="flex items-center gap-1.5">
+            {isAdmin && (
+              <Link
+                href="/admin"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-[12px] font-semibold text-white"
               >
-                <p className="text-[var(--text-xl)] font-bold text-[var(--text-primary)]">
-                  {stat.value}
-                </p>
-                <p className="text-[var(--text-xs)] text-[var(--text-secondary)]">{stat.label}</p>
-                <p className="mt-1 truncate text-[11px] font-semibold text-[var(--accent-primary)]">
-                  {formatVnd(stat.amount)}
-                </p>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.3fr_1fr] lg:items-start">
-          <div className="space-y-4">
-            <DailyRevenueChart
-              series={dailySeries}
-              nextDayForecastVnd={nextDayForecastVnd}
+                <ShieldCheck className="h-3.5 w-3.5" />
+                <span>Admin</span>
+              </Link>
+            )}
+            <InfoTrigger
+              title="Lưu ý ước tính thuế"
+              content={
+                <div className="space-y-2 text-[var(--text-sm)] leading-relaxed">
+                  <p>
+                    Công thức tham khảo hộ/cá nhân kinh doanh thương mại:{' '}
+                    <strong>1% GTGT + 0.5% TNCN = 1.5% doanh thu</strong> khi doanh thu năm vượt
+                    ngưỡng <strong>{formatVnd(summary.taxThresholdVnd)}</strong>.
+                  </p>
+                  <LegalComplianceInfo />
+                </div>
+              }
             />
+          </div>
+        </header>
 
-            <div className="space-y-2 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
-              <div className="flex items-center justify-between text-[var(--text-sm)]">
-                <span className="text-[var(--text-secondary)]">Hạn mức miễn thuế năm</span>
-                <span className="font-semibold text-[var(--text-primary)]">
-                  {summary.thresholdPercent}%
-                </span>
-              </div>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)]">
-                <div
-                  className="h-full rounded-full transition-all duration-300"
-                  style={{
-                    width: `${summary.thresholdPercent}%`,
-                    backgroundColor: summary.exceedsThreshold
-                      ? 'var(--status-reserved)'
-                      : 'var(--accent-primary)',
-                  }}
-                />
-              </div>
-              <div className="flex items-center justify-between pt-1 text-[var(--text-sm)]">
-                <span className="text-[var(--text-secondary)]">
-                  Thuế dự kiến ({APP_CONFIG.tax.combinedRate * 100}%)
-                </span>
-                <span className="font-bold text-[var(--text-primary)]">
-                  {formatVnd(summary.estimatedTaxVnd)}
-                </span>
-              </div>
+        <section className="space-y-4 p-4">
+          {/* Revenue Summary */}
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
+            <div className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+              <p className="text-[12px] text-[var(--text-secondary)]">Doanh thu năm nay</p>
+              <p className="mt-1 text-[var(--text-2xl)] font-bold text-white">
+                {formatVnd(summary.annualRevenueVnd)}
+              </p>
+              <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
+                Tháng này:{' '}
+                <strong className="text-white">{formatVnd(summary.monthlyRevenueVnd)}</strong>
+              </p>
             </div>
 
-            <ActionButton variant="surface" fullWidth onClick={handleExportCsv}>
-              <Download className="h-5 w-5" />
-              Xuất báo cáo CSV
-            </ActionButton>
+            <div className="grid grid-cols-3 gap-2 md:col-span-3">
+              {[
+                { label: 'Đã bán', value: summary.soldCount, amount: summary.soldTotalVnd },
+                { label: 'Đang bán', value: summary.availableCount, amount: summary.availableTotalVnd },
+                { label: 'Giữ hàng', value: summary.reservedCount, amount: summary.reservedTotalVnd },
+              ].map((stat) => (
+                <div
+                  key={stat.label}
+                  className="flex flex-col justify-center rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 text-center"
+                >
+                  <p className="text-[var(--text-xl)] font-bold text-white">{stat.value}</p>
+                  <p className="text-[12px] text-[var(--text-secondary)]">{stat.label}</p>
+                  <p className="mt-1 truncate text-[11px] font-semibold text-emerald-400">
+                    {formatVnd(stat.amount)}
+                  </p>
+                </div>
+              ))}
+            </div>
           </div>
 
-          <div className="space-y-4">
-            <SalesStrategyCard canUseStrategy={PLANS[planId].salesStrategy} />
-            <BreakEvenDiscountCard />
-          </div>
-        </div>
-      </section>
+          <DailyRevenueChart series={dailySeries} nextDayForecastVnd={nextDayForecastVnd} />
 
-      <BottomNav isAuthenticated />
-    </div>
+          <div className="flex items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5">
+            <div className="min-w-0">
+              <p className="text-[13px] font-semibold text-white">
+                Thuế dự kiến: {formatVnd(summary.estimatedTaxVnd)}
+              </p>
+              <p className="text-[12px] text-[var(--text-secondary)]">
+                Xuất toàn bộ lịch sử bán hàng ra file CSV
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[var(--bg-elevated)] px-3.5 text-[12px] font-semibold text-white active:scale-95"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>Xuất CSV</span>
+            </button>
+          </div>
+
+          {/* Early Access Pro Card */}
+          <Link
+            href="/pricing"
+            className="flex items-center justify-between gap-3 rounded-[var(--radius-md)] border border-white/15 bg-gradient-to-r from-zinc-900 to-zinc-800 p-4 transition-transform active:scale-[0.99]"
+          >
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-black">
+                <Crown className="h-5 w-5" />
+              </div>
+              <div>
+                <p className="text-[14px] font-bold text-white">
+                  {planId === 'pro' ? 'Đang dùng Shop Pro (Early Access)' : 'Mở khóa Shop Pro (Early Access)'}
+                </p>
+                <p className="text-[12px] text-[var(--text-secondary)]">
+                  {planId === 'pro'
+                    ? 'Không giới hạn kệ hàng · Tra giá AI · Ẩn nhãn 2handnet'
+                    : 'Nhập mã mời hoặc đăng ký dùng thử miễn phí'}
+                </p>
+              </div>
+            </div>
+            <span className="shrink-0 rounded-full bg-white px-3 py-1 text-[12px] font-bold text-black">
+              {planId === 'pro' ? 'Xem gói' : 'Mở khóa'}
+            </span>
+          </Link>
+
+          {/* Compact Presets */}
+          <WatermarkSettingsSection username={username} />
+          <PostingStrategySettingsSection />
+
+          {/* Shop Profile Settings */}
+          <ShopSettingsCard
+            initialUsername={username}
+            initialZaloPhone={zaloPhone}
+            initialMessengerLink={messengerLink}
+          />
+
+          <ActionButton
+            variant="surface"
+            fullWidth
+            onClick={() => void handleSignOut()}
+            disabled={signingOut}
+          >
+            <LogOut className="h-4 w-4" />
+            <span>{signingOut ? 'Đang đăng xuất...' : 'Đăng xuất'}</span>
+          </ActionButton>
+        </section>
+
+        <BottomNav isAuthenticated />
+      </div>
     </PullToRefresh>
   );
 }

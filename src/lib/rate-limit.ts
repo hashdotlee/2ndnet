@@ -6,7 +6,6 @@ import { upstashAtomicIncrement } from './upstash';
 
 const DAILY_AI_LIMIT_BY_PLAN: Record<PlanId, number> = {
   free: APP_CONFIG.limits.freeDailyAiAnalyses, // 10 calls/day
-  personal: 80,
   pro: 350,
 };
 

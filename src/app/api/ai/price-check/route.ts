@@ -24,9 +24,9 @@ export async function POST(request: Request) {
     }
 
     const plan = await getEffectiveUserPlan(supabase, user.id);
-    if (!plan.priceChart) {
+    if (!plan.webSearchPriceCheck) {
       return NextResponse.json(
-        { ok: false, message: 'Biểu đồ giá thị trường dành cho gói Cá nhân trở lên.' },
+        { ok: false, message: 'Tính năng Tra giá thị trường sâu dành cho gói Shop Pro (Early Access).' },
         { status: 403 }
       );
     }

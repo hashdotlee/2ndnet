@@ -1,11 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Check, Crown, Ticket } from 'lucide-react';
-import { ActionButton } from '@/components/ui';
+import { ArrowLeft, Check, Crown, Sparkles, Ticket } from 'lucide-react';
+import { ActionButton, BottomNav } from '@/components/ui';
 import { PLAN_LIST, type PlanId } from '@/config/plans.config';
-import { formatVnd } from '@/lib/links';
 
 interface PricingViewProps {
   currentPlanId: PlanId;
@@ -23,6 +22,24 @@ export function PricingView({
   const [couponCode, setCouponCode] = useState('');
   const [redeeming, setRedeeming] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const [waitlistStatus, setWaitlistStatus] = useState<string | null>(null);
+  const [requestingWaitlist, setRequestingWaitlist] = useState(false);
+
+  useEffect(() => {
+    if (!isAuthenticated || planId === 'pro') return;
+    let cancelled = false;
+    void fetch('/api/billing/waitlist')
+      .then((r) => r.json())
+      .then((json: { ok?: boolean; status?: string | null }) => {
+        if (!cancelled && json.ok && json.status) {
+          setWaitlistStatus(json.status);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated, planId]);
 
   async function handleRedeem() {
     if (!couponCode.trim() || redeeming) return;
@@ -55,21 +72,47 @@ export function PricingView({
     }
   }
 
+  async function handleRequestEarlyAccess() {
+    if (!isAuthenticated || requestingWaitlist) return;
+    setRequestingWaitlist(true);
+    setFeedback(null);
+    try {
+      const res = await fetch('/api/billing/waitlist', { method: 'POST' });
+      const json = (await res.json()) as { ok?: boolean; status?: string; message?: string };
+      if (!res.ok || !json.ok) {
+        throw new Error(json.message ?? 'Không thể gửi đăng ký.');
+      }
+      setWaitlistStatus(json.status ?? 'pending');
+      setFeedback({
+        ok: true,
+        text: json.message ?? 'Đã ghi nhận đăng ký dùng thử Shop Pro!',
+      });
+    } catch (err) {
+      setFeedback({ ok: false, text: err instanceof Error ? err.message : 'Lỗi kết nối.' });
+    } finally {
+      setRequestingWaitlist(false);
+    }
+  }
+
   return (
-    <div className="min-h-[100dvh] space-y-4 p-4 pb-10">
-      <header className="flex items-center gap-2">
+    <div className="min-h-[100dvh] space-y-4 p-4 pb-24">
+      <header className="flex items-center gap-2.5">
         <Link
-          href="/"
+          href="/dashboard"
           aria-label="Quay lại"
-          className="flex h-[var(--touch-target)] w-[var(--touch-target)] items-center justify-center rounded-full bg-[var(--bg-elevated)] text-white"
+          className="flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-white"
         >
-          <ArrowLeft className="h-5 w-5" />
+          <ArrowLeft className="h-4 w-4" />
         </Link>
         <div>
-          <h1 className="text-[var(--text-lg)] font-bold text-white">Gói dịch vụ &amp; Coupon</h1>
-          {expiresAt && planId !== 'free' && (
-            <p className="text-[12px] text-[var(--accent-primary)]">
-              Hết hạn: {new Date(expiresAt).toLocaleDateString('vi-VN')}
+          <h1 className="text-[var(--text-lg)] font-bold text-white">Gói Early Access</h1>
+          {expiresAt && planId === 'pro' ? (
+            <p className="text-[12px] text-emerald-400">
+              Shop Pro hiệu lực đến {new Date(expiresAt).toLocaleDateString('vi-VN')}
+            </p>
+          ) : (
+            <p className="text-[12px] text-[var(--text-secondary)]">
+              Giai đoạn thử nghiệm miễn phí · Chưa mở thu phí trực tuyến
             </p>
           )}
         </div>
@@ -77,8 +120,8 @@ export function PricingView({
 
       <section className="space-y-2 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
         <div className="flex items-center gap-1.5 text-[14px] font-semibold text-white">
-          <Ticket className="h-4 w-4 text-[var(--accent-primary)]" />
-          Nhập mã Coupon dùng thử miễn phí
+          <Ticket className="h-4 w-4 text-[var(--text-secondary)]" />
+          Nhập mã mời / Coupon mở khóa ngay
         </div>
         <div className="grid grid-cols-[1fr_auto] gap-2">
           <input
@@ -92,13 +135,13 @@ export function PricingView({
             onClick={() => void handleRedeem()}
             disabled={!isAuthenticated || !couponCode.trim() || redeeming}
           >
-            {redeeming ? 'Đang xử lý' : 'Áp dụng'}
+            {redeeming ? '...' : 'Áp dụng'}
           </ActionButton>
         </div>
         {feedback && (
           <p
             className={`text-[13px] font-medium ${
-              feedback.ok ? 'text-[var(--accent-primary)]' : 'text-[var(--status-sold)]'
+              feedback.ok ? 'text-emerald-400' : 'text-[var(--status-sold)]'
             }`}
           >
             {feedback.text}
@@ -114,47 +157,59 @@ export function PricingView({
               key={plan.id}
               className={`space-y-3 rounded-[var(--radius-md)] border p-4 ${
                 plan.highlight
-                  ? 'border-[var(--accent-primary)] bg-[var(--bg-surface)]'
+                  ? 'border-white/25 bg-[var(--bg-surface)]'
                   : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
-                  {plan.highlight && <Crown className="h-4 w-4 text-[var(--accent-primary)]" />}
+                  {plan.highlight && <Crown className="h-4 w-4 text-white" />}
                   <h2 className="text-[17px] font-bold text-white">{plan.name}</h2>
                 </div>
-                <span className="text-[18px] font-bold text-[var(--accent-primary)]">
-                  {plan.priceVnd === 0 ? '0đ' : `${formatVnd(plan.priceVnd)}/th`}
+                <span className="rounded-full bg-[var(--bg-elevated)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-secondary)]">
+                  {plan.badge}
                 </span>
               </div>
 
-              <ul className="space-y-1.5 text-[14px] text-[var(--text-secondary)]">
+              <ul className="space-y-2 text-[14px] text-[var(--text-secondary)]">
                 {plan.features.map((feat) => (
                   <li key={feat} className="flex items-start gap-2">
-                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-white" />
                     <span>{feat}</span>
                   </li>
                 ))}
               </ul>
 
               {isCurrent ? (
-                <div className="flex min-h-[42px] items-center justify-center rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] text-[14px] font-semibold text-[var(--accent-primary)]">
+                <div className="flex min-h-[42px] items-center justify-center rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] text-[14px] font-semibold text-white">
                   Đang sử dụng
                 </div>
-              ) : plan.priceVnd > 0 ? (
-                <a
-                  href={`mailto:hashdotlee@gmail.com?subject=${encodeURIComponent(
-                    `[2handnet] Đăng ký gói ${plan.name}`
-                  )}`}
-                  className="inline-flex min-h-[44px] w-full items-center justify-center rounded-[var(--radius-md)] bg-[var(--accent-primary)] px-4 text-[14px] font-semibold text-white"
-                >
-                  Đăng ký gói {plan.name}
-                </a>
+              ) : plan.id === 'pro' ? (
+                waitlistStatus === 'pending' ? (
+                  <div className="flex min-h-[44px] items-center justify-center rounded-[var(--radius-md)] border border-emerald-500/30 bg-emerald-500/10 px-4 text-[13px] font-semibold text-emerald-300">
+                    Đã gửi yêu cầu dùng thử · Đang chờ Admin duyệt
+                  </div>
+                ) : (
+                  <ActionButton
+                    fullWidth
+                    onClick={() => void handleRequestEarlyAccess()}
+                    disabled={!isAuthenticated || requestingWaitlist}
+                  >
+                    <Sparkles className="h-4 w-4" />
+                    <span>
+                      {requestingWaitlist
+                        ? 'Đang gửi yêu cầu...'
+                        : 'Đăng ký nhận vé dùng thử Pro miễn phí'}
+                    </span>
+                  </ActionButton>
+                )
               ) : null}
             </article>
           );
         })}
       </section>
+
+      <BottomNav isAuthenticated={isAuthenticated} />
     </div>
   );
 }

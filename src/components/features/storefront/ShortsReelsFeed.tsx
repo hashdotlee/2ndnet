@@ -1,12 +1,9 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Check, CheckCircle2, Flag, Home, MessageCircle, RotateCcw, Ruler, Send, Share2, X } from 'lucide-react';
+import { Check, Home, MessageCircle, RotateCcw, Send, Share2, X } from 'lucide-react';
 import {
-  ActionButton,
   AttributeChips,
-  BottomDrawer,
-  InfoTrigger,
   SlideshowEngine,
   StatusPill,
   type SlideshowImage,
@@ -18,15 +15,7 @@ import {
   formatVnd,
 } from '@/lib/links';
 import { UI_CONFIG } from '@/config/ui.config';
-import {
-  DIMENSION_ATTRIBUTE_KEYS,
-  formatDimensionNumbers,
-  getProductDimensions,
-} from '@/lib/dimensions';
-import { GROUP_ITEMS_KEY, GROUP_POST_KEY } from '@/lib/group-items';
 import { CAPTURE_PROVINCE_KEY } from '@/lib/location';
-import { isPromoActive } from '@/lib/break-even-discount';
-import { VisualScaleCard } from '@/components/ui/VisualScaleCard';
 import type { AttributeDefinition } from '@/schemas/category.schema';
 
 export interface PublicProduct {
@@ -52,6 +41,7 @@ export interface PublicSeller {
   messenger_link: string | null;
   accent_color?: string | null;
   banner_url?: string | null;
+  is_pro?: boolean;
 }
 
 interface ShortsReelsFeedProps {
@@ -75,9 +65,6 @@ export function ShortsReelsFeed({
   const [activeId, setActiveId] = useState(initialProductId);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [reportProductId, setReportProductId] = useState<string | null>(null);
-  const [reportSent, setReportSent] = useState(false);
-  const [scaleModalProduct, setScaleModalProduct] = useState<PublicProduct | null>(null);
   const [contactHint, setContactHint] = useState<string | null>(null);
 
   function showContactHint(msg: string) {
@@ -89,6 +76,19 @@ export function ShortsReelsFeed({
     const target = itemRefs.current.get(initialProductId);
     target?.scrollIntoView({ behavior: 'instant' as ScrollBehavior });
   }, [initialProductId]);
+
+  // Preload next 2 products' first image for 0ms swipe transitions on Zalo/Messenger WebView
+  useEffect(() => {
+    const idx = products.findIndex((p) => p.id === activeId);
+    if (idx < 0) return;
+    for (let offset = 1; offset <= UI_CONFIG.shorts.preloadNextPosts; offset += 1) {
+      const nextUrl = products[idx + offset]?.images?.[0]?.url;
+      if (nextUrl) {
+        const img = new window.Image();
+        img.src = nextUrl;
+      }
+    }
+  }, [activeId, products]);
 
   useEffect(() => {
     const root = containerRef.current;
@@ -131,13 +131,7 @@ export function ShortsReelsFeed({
     const defs = product.category_slug ? (schemaLabels[product.category_slug] ?? []) : [];
     const labelByKey = new Map(defs.map((d) => [d.key, d.label]));
     return Object.entries(product.attributes ?? {})
-      .filter(
-        ([key]) =>
-          !DIMENSION_ATTRIBUTE_KEYS.has(key) &&
-          key !== CAPTURE_PROVINCE_KEY &&
-          key !== GROUP_POST_KEY &&
-          key !== GROUP_ITEMS_KEY
-      )
+      .filter(([key]) => key !== CAPTURE_PROVINCE_KEY && key !== 'inventory_status')
       .map(([key, value]) => ({
         label: labelByKey.get(key) ?? key,
         value: Array.isArray(value) ? value : String(value),
@@ -149,11 +143,17 @@ export function ShortsReelsFeed({
       <button
         type="button"
         onClick={onClose}
-        aria-label="Đóng trình xem Shorts"
-        className="fixed top-4 left-4 z-50 flex h-[var(--touch-target)] w-[var(--touch-target)] items-center justify-center rounded-full bg-[var(--bg-overlay)] text-[var(--text-primary)] backdrop-blur-sm"
+        aria-label="Đóng trình xem Reels"
+        className="fixed top-4 left-4 z-50 flex h-[var(--touch-target)] w-[var(--touch-target)] items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-md active:scale-95"
       >
         <X className="h-5 w-5" />
       </button>
+
+      {contactHint && (
+        <div className="fixed top-4 left-1/2 z-50 -translate-x-1/2 rounded-full bg-white px-4 py-2 text-[13px] font-semibold text-black shadow-xl">
+          {contactHint}
+        </div>
+      )}
 
       <div
         ref={containerRef}
@@ -161,7 +161,6 @@ export function ShortsReelsFeed({
       >
         {products.map((product, idx) => {
           const attrs = mapAttributes(product);
-          const dims = getProductDimensions(product.attributes);
           const shareUrl =
             typeof window !== 'undefined'
               ? buildProductShareUrl(window.location.origin, seller.username, product.id)
@@ -185,8 +184,9 @@ export function ShortsReelsFeed({
                 onComplete={() => handleAutoAdvance(idx)}
               />
 
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-72 bg-gradient-to-t from-black/90 via-black/55 to-transparent" />
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-72 bg-gradient-to-t from-black/95 via-black/60 to-transparent" />
 
+              {/* Right Action Rail */}
               <div className="absolute right-3 bottom-6 z-20 flex flex-col items-center gap-3">
                 {seller.zalo_phone ? (
                   <a
@@ -194,199 +194,74 @@ export function ShortsReelsFeed({
                     target="_blank"
                     rel="noopener noreferrer"
                     aria-label="Nhắn qua Zalo"
-                    className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--accent-primary)] text-[var(--accent-foreground)] shadow-lg active:scale-95"
+                    className="flex h-12 w-12 items-center justify-center rounded-full bg-white text-black shadow-lg active:scale-95"
                   >
                     <MessageCircle className="h-5 w-5" />
                   </a>
                 ) : (
                   <button
                     type="button"
-                    onClick={() => showContactHint('Chủ shop chưa gắn số Zalo (Demo CTA)')}
+                    onClick={() => showContactHint('Chủ shop chưa cập nhật số Zalo.')}
                     aria-label="Nhắn qua Zalo"
-                    className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--accent-primary)] text-[var(--accent-foreground)] shadow-lg active:scale-95"
+                    className="flex h-12 w-12 items-center justify-center rounded-full bg-white/15 text-white/60 backdrop-blur-md"
                   >
                     <MessageCircle className="h-5 w-5" />
                   </button>
                 )}
 
-                {seller.messenger_link ? (
+                {seller.messenger_link && (
                   <a
                     href={buildMessengerLink(seller.messenger_link)}
                     target="_blank"
                     rel="noopener noreferrer"
                     aria-label="Nhắn qua Messenger"
-                    className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--bg-overlay)] text-[var(--text-primary)] backdrop-blur-sm active:scale-95"
+                    className="flex h-12 w-12 items-center justify-center rounded-full bg-black/65 text-white ring-1 ring-white/20 backdrop-blur-md active:scale-95"
                   >
                     <Send className="h-5 w-5" />
                   </a>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => showContactHint('Chủ shop chưa gắn link Messenger (Demo CTA)')}
-                    aria-label="Nhắn qua Messenger"
-                    className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--bg-overlay)] text-[var(--text-primary)] backdrop-blur-sm active:scale-95"
-                  >
-                    <Send className="h-5 w-5" />
-                  </button>
                 )}
 
                 <button
                   type="button"
                   onClick={() => void handleShare(product.id)}
-                  aria-label="Sao chép link sản phẩm"
-                  className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--bg-overlay)] text-[var(--text-primary)] backdrop-blur-sm active:scale-95"
+                  aria-label="Chia sẻ món đồ"
+                  className="flex h-12 w-12 items-center justify-center rounded-full bg-black/65 text-white ring-1 ring-white/20 backdrop-blur-md active:scale-95"
                 >
                   {copiedId === product.id ? (
-                    <Check className="h-5 w-5 text-[var(--accent-primary)]" />
+                    <Check className="h-5 w-5 text-emerald-400" />
                   ) : (
                     <Share2 className="h-5 w-5" />
                   )}
                 </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setReportSent(false);
-                    setReportProductId(product.id);
-                  }}
-                  aria-label="Báo cáo bài đăng"
-                  className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--bg-overlay)] text-white backdrop-blur-sm hover:text-[var(--status-sold)] active:scale-95"
-                >
-                  <Flag className="h-5 w-5" />
-                </button>
-
-                <InfoTrigger
-                  title="Thông số & Tình trạng"
-                  ariaLabel="Xem toàn bộ thông số"
-                  content={
-                    <div className="space-y-3 text-[var(--text-sm)]">
-                      {dims && (
-                        <VisualScaleCard
-                          dimensions={dims}
-                          productLabel={product.title ?? 'Sản phẩm'}
-                        />
-                      )}
-                      {product.condition_notes && (
-                        <p className="text-[var(--text-primary)]">{product.condition_notes}</p>
-                      )}
-                      {attrs.length > 0 && (
-                        <ul className="space-y-1.5">
-                          {attrs.map((a) => (
-                            <li key={a.label} className="flex justify-between gap-2">
-                              <span className="text-[var(--text-secondary)]">{a.label}</span>
-                              <span className="font-medium text-[var(--text-primary)]">
-                                {Array.isArray(a.value) ? a.value.join(', ') : a.value}
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-                  }
-                />
               </div>
 
-              <div className="absolute right-16 bottom-6 left-4 z-20 space-y-2">
-                <div className="flex flex-wrap items-center gap-2">
+              {/* Bottom Product Info Overlay */}
+              <div className="absolute right-18 bottom-6 left-4 z-20 space-y-2">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <StatusPill status={product.sale_status} />
                   {product.condition_percent !== null && (
-                    <span className="rounded-[var(--radius-full)] bg-[var(--bg-overlay)] px-2.5 py-1 text-[var(--text-xs)] font-semibold text-[var(--text-primary)]">
-                      {product.condition_percent}%
+                    <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[12px] font-semibold text-white backdrop-blur-md">
+                      Độ mới {product.condition_percent}%
                     </span>
-                  )}
-                  {dims && (
-                    <button
-                      type="button"
-                      onClick={() => setScaleModalProduct(product)}
-                      className="inline-flex items-center gap-1 rounded-[var(--radius-full)] bg-[var(--bg-overlay)] px-2.5 py-1 text-[var(--text-xs)] font-semibold text-[var(--accent-primary)] backdrop-blur-sm hover:bg-white/15"
-                    >
-                      <Ruler className="h-3.5 w-3.5" />
-                      {formatDimensionNumbers(dims, true)}
-                    </button>
                   )}
                 </div>
 
-                <h2 className="text-[var(--text-lg)] font-bold leading-snug text-[var(--text-primary)]">
-                  {product.title ?? 'Sản phẩm 2nd'}
-                </h2>
+                <div>
+                  <h2 className="line-clamp-2 text-[18px] font-bold leading-snug text-white">
+                    {product.title ?? 'Sản phẩm 2nd'}
+                  </h2>
+                  <p className="mt-0.5 text-[22px] font-extrabold text-white">
+                    {product.listed_price ? formatVnd(product.listed_price) : 'Liên hệ'}
+                  </p>
+                </div>
 
-                {(() => {
-                  const promoActive = isPromoActive(product.attributes);
-                  const origPrice =
-                    promoActive && typeof product.attributes?.promo_original_price === 'number'
-                      ? product.attributes.promo_original_price
-                      : null;
-                  const discountPct =
-                    promoActive && typeof product.attributes?.promo_discount_percent === 'number'
-                      ? product.attributes.promo_discount_percent
-                      : null;
-
-                  const attrMarket =
-                    typeof product.attributes?.market_price === 'number' &&
-                    product.attributes.market_price > 0
-                      ? product.attributes.market_price
-                      : null;
-                  const marketMin = product.suggested_price_min ?? attrMarket;
-                  const marketMax = product.suggested_price_max ?? null;
-                  const marketBaseline =
-                    marketMin && marketMax && marketMax > marketMin
-                      ? Math.round((marketMin + marketMax) / 2)
-                      : marketMin;
-                  const cheaperPct =
-                    marketBaseline &&
-                    product.listed_price &&
-                    product.listed_price > 0 &&
-                    product.listed_price < marketBaseline
-                      ? Math.round(((marketBaseline - product.listed_price) / marketBaseline) * 100)
-                      : 0;
-
-                  return (
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-baseline gap-2">
-                        <p className="text-[var(--text-xl)] font-bold text-[var(--accent-primary)]">
-                          {formatVnd(product.listed_price)}
-                        </p>
-                        {origPrice && origPrice > (product.listed_price ?? 0) && (
-                          <span className="text-[13px] text-white/55 line-through">
-                            {formatVnd(origPrice)}
-                          </span>
-                        )}
-                        {discountPct && discountPct > 0 && (
-                          <span className="rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-extrabold text-white">
-                            -{discountPct}%
-                          </span>
-                        )}
-                      </div>
-
-                      {marketMin && marketMin > 0 && (
-                        <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
-                          <span className="text-white/75">
-                            Giá thị trường:{' '}
-                            <strong className="text-white">
-                              {formatVnd(marketMin)}
-                              {marketMax && marketMax > marketMin
-                                ? ` – ${formatVnd(marketMax)}`
-                                : ''}
-                            </strong>
-                          </span>
-                          {cheaperPct >= 5 && (
-                            <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10.5px] font-bold text-emerald-300">
-                              Rẻ hơn ~{cheaperPct}%
-                            </span>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })()}
-
-                <AttributeChips items={attrs} />
+                {attrs.length > 0 && <AttributeChips items={attrs} maxVisible={4} />}
 
                 {product.ai_caption && (
                   <button
                     type="button"
                     onClick={() => setExpandedId(isExpanded ? null : product.id)}
-                    className="block text-left text-[var(--text-sm)] text-[var(--text-secondary)]"
+                    className="block text-left text-[13px] leading-relaxed text-white/85"
                   >
                     <span className={isExpanded ? '' : 'line-clamp-2'}>{product.ai_caption}</span>
                   </button>
@@ -396,89 +271,35 @@ export function ShortsReelsFeed({
           );
         })}
 
+        {/* End of Feed Card */}
         <section
           ref={endCardRef}
-          data-product-id="__end__"
-          className="flex h-[100dvh] w-full snap-start flex-col items-center justify-center gap-4 bg-[var(--bg-canvas)] px-8 text-center"
+          className="flex h-[100dvh] w-full snap-start flex-col items-center justify-center gap-4 bg-[var(--bg-canvas)] px-6 text-center"
         >
-          <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[var(--bg-surface)] text-[var(--accent-primary)] border border-[var(--border-subtle)]">
-            <CheckCircle2 className="h-8 w-8" />
-          </div>
-          <div className="space-y-1">
-            <h2 className="text-[var(--text-xl)] font-bold text-white">Đã xem hết bài</h2>
-            <p className="text-[var(--text-sm)] text-[var(--text-secondary)]">
-              Bạn đã xem hết {products.length} sản phẩm của {seller.display_name}.
-            </p>
-          </div>
-          <div className="mt-2 flex w-full max-w-[260px] flex-col gap-2">
-            <ActionButton fullWidth onClick={onClose}>
-              <Home className="h-4 w-4" />
-              Quay về trang chủ shop
-            </ActionButton>
-            <ActionButton
-              variant="surface"
-              fullWidth
+          <p className="text-[18px] font-bold text-white">Đã xem hết kệ hàng của {seller.display_name}</p>
+          <div className="flex gap-2">
+            <button
+              type="button"
               onClick={() => {
                 const first = products[0];
-                if (first) {
-                  itemRefs.current.get(first.id)?.scrollIntoView({ behavior: 'smooth' });
-                }
+                if (first) itemRefs.current.get(first.id)?.scrollIntoView({ behavior: 'smooth' });
               }}
+              className="inline-flex h-11 items-center gap-1.5 rounded-full bg-white px-5 text-[13px] font-bold text-black"
             >
               <RotateCcw className="h-4 w-4" />
-              Xem lại từ đầu
-            </ActionButton>
+              <span>Xem lại</span>
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="inline-flex h-11 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 text-[13px] font-semibold text-white"
+            >
+              <Home className="h-4 w-4" />
+              <span>Về lưới hàng</span>
+            </button>
           </div>
         </section>
       </div>
-
-      {contactHint && (
-        <div className="fixed top-16 right-4 left-4 z-[90] mx-auto max-w-[360px] rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] px-3 py-2 text-center text-[var(--text-sm)] text-[var(--text-primary)] shadow-lg">
-          {contactHint}
-        </div>
-      )}
-
-      <BottomDrawer
-        open={Boolean(scaleModalProduct)}
-        onClose={() => setScaleModalProduct(null)}
-        title="Kích thước & Tỉ lệ thực tế"
-      >
-        {scaleModalProduct && getProductDimensions(scaleModalProduct.attributes) && (
-          <VisualScaleCard
-            dimensions={getProductDimensions(scaleModalProduct.attributes)!}
-            productLabel={scaleModalProduct.title ?? 'Sản phẩm'}
-          />
-        )}
-      </BottomDrawer>
-
-      <BottomDrawer
-        open={Boolean(reportProductId)}
-        onClose={() => setReportProductId(null)}
-        title="Báo cáo bài đăng"
-      >
-        {reportSent ? (
-          <p className="py-2 text-[var(--text-base)] text-[var(--accent-primary)]">
-            Đã ghi nhận báo cáo của bạn. Cảm ơn bạn đã giúp cộng đồng an toàn hơn!
-          </p>
-        ) : (
-          <div className="space-y-2">
-            {[
-              'Hàng giả, hàng nhái hoặc vi phạm bản quyền',
-              'Thông tin, hình ảnh sai lệch thực tế',
-              'Mặt hàng cấm hoặc nội dung không phù hợp',
-            ].map((reason) => (
-              <button
-                key={reason}
-                type="button"
-                onClick={() => setReportSent(true)}
-                className="flex min-h-[44px] w-full items-center rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] px-3 text-left text-[var(--text-sm)] text-[var(--text-primary)] hover:bg-white/10"
-              >
-                {reason}
-              </button>
-            ))}
-          </div>
-        )}
-      </BottomDrawer>
     </div>
   );
 }

@@ -1,5 +1,4 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { APP_CONFIG } from '@/config/app.config';
 import { ADMIN_EMAILS, PLANS, type PlanDefinition, type PlanId } from '@/config/plans.config';
 
 export function resolveEffectivePlan(
@@ -7,14 +6,15 @@ export function resolveEffectivePlan(
   planExpiresAt: string | null | undefined,
   now: Date = new Date()
 ): PlanDefinition {
+  // Treat legacy 'personal' as 'pro' during streamline
   const normalized: PlanId =
-    planId === 'pro' || planId === 'personal' ? planId : 'free';
+    planId === 'pro' || planId === 'personal' ? 'pro' : 'free';
 
   if (normalized === 'free') return PLANS.free;
   if (planExpiresAt && new Date(planExpiresAt).getTime() < now.getTime()) {
     return PLANS.free;
   }
-  return PLANS[normalized];
+  return PLANS.pro;
 }
 
 export async function getEffectiveUserPlan(
@@ -28,21 +28,8 @@ export async function getEffectiveUserPlan(
     .single();
 
   const row = data as { plan_id?: string | null; plan_expires_at?: string | null } | null;
-
-  // Auto-grant 30-day Pro trial on first login (only once, when plan_expires_at is null)
-  const trialDays = APP_CONFIG.launch.autoGrantProTrialDays;
-  if (trialDays > 0 && (!row?.plan_id || row.plan_id === 'free') && !row?.plan_expires_at) {
-    const endsAt = new Date(Date.now() + trialDays * 24 * 60 * 60 * 1000).toISOString();
-    await supabase
-      .from('profiles')
-      .update({ plan_id: 'pro', plan_expires_at: endsAt })
-      .eq('id', userId);
-    return PLANS.pro;
-  }
-
   const effective = resolveEffectivePlan(row?.plan_id, row?.plan_expires_at);
 
-  // Auto-downgrade expired paid plan in DB back to 'free' (keep plan_expires_at so trial isn't re-granted)
   if (row?.plan_id && row.plan_id !== 'free' && effective.id === 'free') {
     await supabase
       .from('profiles')
@@ -53,26 +40,31 @@ export async function getEffectiveUserPlan(
   return effective;
 }
 
-export async function checkMonthlyPostQuota(
+/**
+ * Checks whether the seller can place another item on their public shelf.
+ * Free: up to 15 active ('available') items at a time.
+ * Pro: unlimited.
+ */
+export async function checkActiveShelfQuota(
   supabase: SupabaseClient,
   userId: string
-): Promise<{ allowed: boolean; used: number; limit: number; plan: PlanDefinition }> {
+): Promise<{ allowed: boolean; used: number; limit: number | null; plan: PlanDefinition }> {
   const plan = await getEffectiveUserPlan(supabase, userId);
-  const startOfMonth = new Date();
-  startOfMonth.setDate(1);
-  startOfMonth.setHours(0, 0, 0, 0);
+  if (plan.activeShelfLimit === null) {
+    return { allowed: true, used: 0, limit: null, plan };
+  }
 
   const { count } = await supabase
     .from('products')
     .select('id', { count: 'exact', head: true })
     .eq('seller_id', userId)
-    .gte('created_at', startOfMonth.toISOString());
+    .eq('sale_status', 'available');
 
   const used = count ?? 0;
   return {
-    allowed: used < plan.monthlyPostLimit,
+    allowed: used < plan.activeShelfLimit,
     used,
-    limit: plan.monthlyPostLimit,
+    limit: plan.activeShelfLimit,
     plan,
   };
 }

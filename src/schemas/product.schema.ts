@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { recommendedShotSchema } from './category.schema';
 
 export const queueStatusSchema = z.enum(['queued', 'processing', 'ready', 'failed']);
-export const saleStatusSchema = z.enum(['available', 'reserved', 'sold']);
+export const saleStatusSchema = z.enum(['draft', 'available', 'reserved', 'sold']);
 
 export const productImageSchema = z.object({
   id: z.string().min(1),

@@ -109,6 +109,74 @@ async function sendR2SignedRequest(
   }
 }
 
+/**
+ * Generates a zero-dependency AWS SigV4 Presigned PUT URL so the browser uploads
+ * compressed WebP images directly to Cloudflare R2 (bypassing Vercel 4.5MB body limits).
+ */
+export function createR2PresignedPutUrl(params: {
+  path: string;
+  expiresInSeconds?: number;
+}): { uploadUrl: string; publicUrl: string } | null {
+  if (!isR2Configured()) return null;
+  const env = getServerEnv();
+  const accountId = env.R2_ACCOUNT_ID!;
+  const accessKeyId = env.R2_ACCESS_KEY_ID!;
+  const secretAccessKey = env.R2_SECRET_ACCESS_KEY!;
+  const bucket = env.R2_BUCKET_NAME!;
+  const publicBase = env.R2_PUBLIC_URL!.replace(/\/+$/, '');
+
+  const cleanKey = params.path.replace(/^\/+/, '');
+  const host = `${accountId}.r2.cloudflarestorage.com`;
+  const canonicalUri = `/${encodeURIComponent(bucket)}/${encodeS3Path(cleanKey)}`;
+  const region = 'auto';
+  const service = 's3';
+  const expires = Math.max(60, Math.min(900, params.expiresInSeconds ?? 300));
+
+  const now = new Date();
+  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '');
+  const dateStamp = amzDate.slice(0, 8);
+  const credentialScope = `${dateStamp}/${region}/${service}/aws4_request`;
+
+  const queryParams: Array<[string, string]> = [
+    ['X-Amz-Algorithm', 'AWS4-HMAC-SHA256'],
+    ['X-Amz-Credential', `${accessKeyId}/${credentialScope}`],
+    ['X-Amz-Date', amzDate],
+    ['X-Amz-Expires', String(expires)],
+    ['X-Amz-SignedHeaders', 'host'],
+  ];
+
+  const canonicalQuery = queryParams
+    .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+    .join('&');
+
+  const canonicalRequest = [
+    'PUT',
+    canonicalUri,
+    canonicalQuery,
+    `host:${host}\n`,
+    'host',
+    'UNSIGNED-PAYLOAD',
+  ].join('\n');
+
+  const stringToSign = [
+    'AWS4-HMAC-SHA256',
+    amzDate,
+    credentialScope,
+    sha256Hex(canonicalRequest),
+  ].join('\n');
+
+  const kDate = hmacSha256(`AWS4${secretAccessKey}`, dateStamp);
+  const kRegion = hmacSha256(kDate, region);
+  const kService = hmacSha256(kRegion, service);
+  const kSigning = hmacSha256(kService, 'aws4_request');
+  const signature = createHmac('sha256', kSigning).update(stringToSign, 'utf8').digest('hex');
+
+  return {
+    uploadUrl: `https://${host}${canonicalUri}?${canonicalQuery}&X-Amz-Signature=${signature}`,
+    publicUrl: `${publicBase}/${cleanKey}`,
+  };
+}
+
 export async function uploadPublicObject(params: {
   path: string;
   buffer: Buffer;
