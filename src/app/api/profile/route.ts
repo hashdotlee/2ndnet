@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { invalidateSellerStorefrontCache } from '@/lib/cache-tags';
 
 const updateProfileSchema = z.object({
   display_name: z.string().trim().min(1, 'Tên hiển thị không được để trống').max(60).optional(),
@@ -93,6 +94,7 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ ok: false, message: error.message }, { status: 500 });
     }
 
+    await invalidateSellerStorefrontCache(supabase, user.id);
     return NextResponse.json({ ok: true, profile: data });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Không thể cập nhật hồ sơ.';
