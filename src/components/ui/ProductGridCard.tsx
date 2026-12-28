@@ -11,6 +11,8 @@ interface ProductGridCardProps {
   title: string | null;
   fallbackTitle?: string;
   priceText: string;
+  originalPriceText?: string | null;
+  discountPercent?: number | null;
   conditionPercent: number | null;
   status: 'in_vault' | 'queued' | 'processing' | 'failed' | 'available' | 'reserved' | 'sold';
   images: CardImage[];
@@ -23,6 +25,8 @@ export const ProductGridCard = memo(function ProductGridCard({
   title,
   fallbackTitle = 'Sản phẩm 2nd',
   priceText,
+  originalPriceText = null,
+  discountPercent = null,
   conditionPercent,
   status,
   images,
@@ -58,16 +62,29 @@ export const ProductGridCard = memo(function ProductGridCard({
         <StatusPill status={status} />
       </div>
 
+      {discountPercent && discountPercent > 0 && (
+        <div className="pointer-events-none absolute top-2 right-2 z-10 rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-extrabold text-white shadow-md ring-1 ring-white/25">
+          -{discountPercent}%
+        </div>
+      )}
+
       <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent p-2.5 pt-8">
         <p className="truncate text-[var(--text-sm)] font-semibold text-[var(--text-primary)]">
           {title ?? fallbackTitle}
         </p>
-        <div className="mt-0.5 flex items-center justify-between gap-1">
-          <span className="text-[var(--text-base)] font-bold text-[var(--accent-primary)]">
-            {priceText}
-          </span>
+        <div className="mt-0.5 flex items-baseline justify-between gap-1">
+          <div className="flex min-w-0 items-baseline gap-1.5">
+            <span className="truncate text-[var(--text-base)] font-bold text-[var(--accent-primary)]">
+              {priceText}
+            </span>
+            {originalPriceText && (
+              <span className="truncate text-[11px] text-white/55 line-through">
+                {originalPriceText}
+              </span>
+            )}
+          </div>
           {conditionPercent !== null && (
-            <span className="text-[var(--text-xs)] font-medium text-[var(--text-secondary)]">
+            <span className="shrink-0 text-[var(--text-xs)] font-medium text-[var(--text-secondary)]">
               {conditionPercent}%
             </span>
           )}

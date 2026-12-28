@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { ArrowLeft, Folder, Plus, Printer, Share2, Check } from 'lucide-react';
+import { ArrowLeft, BookImage, Folder, Plus, Printer, Share2, Check } from 'lucide-react';
 import { APP_CONFIG } from '@/config/app.config';
 import type { PlanId } from '@/config/plans.config';
+import { isPromoActive } from '@/lib/break-even-discount';
 import { openPrintableBatchTags } from '@/lib/print-tag';
 import {
   ActionButton,
@@ -30,6 +31,14 @@ const DynamicProductEditor = dynamic(
   () =>
     import('@/components/features/inventory/DynamicProductEditor').then(
       (m) => m.DynamicProductEditor
+    ),
+  { ssr: false }
+);
+
+const PromoCatalogModal = dynamic(
+  () =>
+    import('@/components/features/share/PromoCatalogModal').then(
+      (m) => m.PromoCatalogModal
     ),
   { ssr: false }
 );
@@ -184,6 +193,7 @@ export function SellerHomeFeed({
   const visibleProducts =
     viewMode === 'folder' && activeFolder ? activeFolder.items : products;
   const [copiedShop, setCopiedShop] = useState(false);
+  const [catalogOpen, setCatalogOpen] = useState(false);
 
   const handleSelectCard = useCallback((id: string) => {
     setSelectedId(id);
@@ -274,14 +284,25 @@ export function SellerHomeFeed({
         <div className="flex items-center gap-1">
           {pendingCount > 0 && <StatusPill status="processing" />}
           {username && (
-            <button
-              type="button"
-              onClick={() => void handleShareShop()}
-              aria-label="Chia sẻ link gian hàng"
-              className="flex h-[var(--touch-target)] w-[var(--touch-target)] items-center justify-center rounded-full bg-[var(--bg-elevated)] text-[var(--text-primary)] active:scale-95"
-            >
-              {copiedShop ? <Check className="h-4 w-4 text-[var(--accent-primary)]" /> : <Share2 className="h-4 w-4" />}
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => setCatalogOpen(true)}
+                aria-label="Tải ảnh Catalog quảng cáo"
+                title="Tải ảnh Catalog quảng cáo"
+                className="flex h-[var(--touch-target)] w-[var(--touch-target)] items-center justify-center rounded-full bg-[var(--bg-elevated)] text-[var(--accent-primary)] active:scale-95"
+              >
+                <BookImage className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleShareShop()}
+                aria-label="Chia sẻ link gian hàng"
+                className="flex h-[var(--touch-target)] w-[var(--touch-target)] items-center justify-center rounded-full bg-[var(--bg-elevated)] text-[var(--text-primary)] active:scale-95"
+              >
+                {copiedShop ? <Check className="h-4 w-4 text-[var(--accent-primary)]" /> : <Share2 className="h-4 w-4" />}
+              </button>
+            </>
           )}
           <SettingsMenuButton
             isAuthenticated={Boolean(userId)}
@@ -422,20 +443,37 @@ export function SellerHomeFeed({
               </button>
             )}
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 md:gap-4">
-              {visibleProducts.map((item) => (
-                <ProductGridCard
-                  key={item.id}
-                  id={item.id}
-                  title={item.title}
-                  fallbackTitle="Đang xử lý..."
-                  priceText={formatCardPrice(item)}
-                  conditionPercent={item.condition_percent}
-                  status={resolveCardStatus(item)}
-                  images={item.images}
-                  onSelect={handleSelectCard}
-                  onPrefetch={prefetchProductDetail}
-                />
-              ))}
+              {visibleProducts.map((item) => {
+                const promoActive = isPromoActive(item.attributes);
+                const discountPct =
+                  promoActive && typeof item.attributes?.promo_discount_percent === 'number'
+                    ? item.attributes.promo_discount_percent
+                    : null;
+                const origPrice =
+                  promoActive && typeof item.attributes?.promo_original_price === 'number'
+                    ? item.attributes.promo_original_price
+                    : null;
+                return (
+                  <ProductGridCard
+                    key={item.id}
+                    id={item.id}
+                    title={item.title}
+                    fallbackTitle="Đang xử lý..."
+                    priceText={formatCardPrice(item)}
+                    originalPriceText={
+                      origPrice && origPrice > (item.listed_price ?? 0)
+                        ? `${origPrice.toLocaleString('vi-VN')}đ`
+                        : null
+                    }
+                    discountPercent={discountPct}
+                    conditionPercent={item.condition_percent}
+                    status={resolveCardStatus(item)}
+                    images={item.images}
+                    onSelect={handleSelectCard}
+                    onPrefetch={prefetchProductDetail}
+                  />
+                );
+              })}
             </div>
           </div>
         )}
@@ -548,6 +586,14 @@ export function SellerHomeFeed({
           </ActionButton>
         </div>
       </BottomDrawer>
+
+      <PromoCatalogModal
+        open={catalogOpen}
+        onClose={() => setCatalogOpen(false)}
+        shopName={displayName ?? (username ? `@${username}` : APP_CONFIG.name)}
+        shopUrl={username ? `${APP_CONFIG.domain}/${username}` : APP_CONFIG.domain}
+        items={products.filter((p) => p.queue_status === 'ready' && p.sale_status !== 'sold')}
+      />
 
       <BottomNav isAuthenticated={Boolean(userId)} />
     </div>

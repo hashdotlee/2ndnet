@@ -3,7 +3,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { Search } from 'lucide-react';
+import { BookImage, Search } from 'lucide-react';
 import { APP_CONFIG } from '@/config/app.config';
 import {
   InfoTrigger,
@@ -12,12 +12,21 @@ import {
 } from '@/components/ui';
 import { ProductGridCard } from '@/components/ui/ProductGridCard';
 import { ShopThemeBackdrop } from '@/components/ui/ShopThemeBackdrop';
+import { isPromoActive } from '@/lib/break-even-discount';
 import { formatVnd } from '@/lib/links';
 import type { AttributeDefinition } from '@/schemas/category.schema';
 import type { PublicProduct, PublicSeller } from './ShortsReelsFeed';
 
 const ShortsReelsFeed = dynamic(
   () => import('./ShortsReelsFeed').then((m) => m.ShortsReelsFeed),
+  { ssr: false }
+);
+
+const PromoCatalogModal = dynamic(
+  () =>
+    import('@/components/features/share/PromoCatalogModal').then(
+      (m) => m.PromoCatalogModal
+    ),
   { ssr: false }
 );
 
@@ -42,6 +51,7 @@ export function StorefrontGallery({
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [onlyAvailable, setOnlyAvailable] = useState(false);
   const [reelsProductId, setReelsProductId] = useState<string | null>(initialItemId);
+  const [catalogOpen, setCatalogOpen] = useState(false);
 
   const handleSelectReels = useCallback((id: string) => {
     setReelsProductId(id);
@@ -126,6 +136,15 @@ export function StorefrontGallery({
             >
               Còn hàng
             </button>
+            <button
+              type="button"
+              onClick={() => setCatalogOpen(true)}
+              aria-label="Tải ảnh Catalog quảng cáo"
+              title="Tải ảnh Catalog quảng cáo"
+              className="flex h-[var(--touch-target)] w-[var(--touch-target)] items-center justify-center rounded-full bg-[var(--bg-elevated)] text-[var(--accent-primary)] active:scale-95"
+            >
+              <BookImage className="h-4 w-4" />
+            </button>
             <InfoTrigger
               title="Thông tin & Miễn trừ trách nhiệm"
               ariaLabel="Xem thông tin pháp lý và miễn trừ trách nhiệm"
@@ -183,18 +202,35 @@ export function StorefrontGallery({
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 md:gap-4">
-            {filtered.map((item) => (
-              <ProductGridCard
-                key={item.id}
-                id={item.id}
-                title={item.title}
-                priceText={formatVnd(item.listed_price)}
-                conditionPercent={item.condition_percent}
-                status={item.sale_status}
-                images={item.images}
-                onSelect={handleSelectReels}
-              />
-            ))}
+            {filtered.map((item) => {
+              const promoActive = isPromoActive(item.attributes);
+              const discountPct =
+                promoActive && typeof item.attributes?.promo_discount_percent === 'number'
+                  ? item.attributes.promo_discount_percent
+                  : null;
+              const origPrice =
+                promoActive && typeof item.attributes?.promo_original_price === 'number'
+                  ? item.attributes.promo_original_price
+                  : null;
+              return (
+                <ProductGridCard
+                  key={item.id}
+                  id={item.id}
+                  title={item.title}
+                  priceText={formatVnd(item.listed_price)}
+                  originalPriceText={
+                    origPrice && origPrice > (item.listed_price ?? 0)
+                      ? formatVnd(origPrice)
+                      : null
+                  }
+                  discountPercent={discountPct}
+                  conditionPercent={item.condition_percent}
+                  status={item.sale_status}
+                  images={item.images}
+                  onSelect={handleSelectReels}
+                />
+              );
+            })}
           </div>
         )}
       </main>
@@ -209,6 +245,14 @@ export function StorefrontGallery({
           onClose={() => setReelsProductId(null)}
         />
       )}
+      <PromoCatalogModal
+        open={catalogOpen}
+        onClose={() => setCatalogOpen(false)}
+        shopName={seller.display_name || `@${seller.username}`}
+        shopUrl={`${APP_CONFIG.domain}/${seller.username}`}
+        items={filtered.filter((p) => p.sale_status !== 'sold')}
+        contactNote={seller.zalo_phone ? `Zalo: ${seller.zalo_phone}` : undefined}
+      />
     </div>
     </PullToRefresh>
   );
