@@ -90,14 +90,15 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
     return { title: `Không tìm thấy gian hàng · ${APP_CONFIG.name}` };
   }
 
-  const featured = item ? data.products.find((p) => p.id === item) : data.products[0];
+  const featured = item ? data.products.find((p) => p.id === item) : undefined;
   const title = featured?.title
     ? `${featured.title} (${formatVnd(featured.listed_price)}) · ${data.seller.display_name}`
     : `${data.seller.display_name} · ${APP_CONFIG.name}`;
   const description =
     featured?.ai_caption?.slice(0, 150) ??
-    `Gian hàng đồ 2nd của ${data.seller.display_name} trên ${APP_CONFIG.name}`;
-  const image = featured?.images?.[0]?.url;
+    `Gian hàng đồ 2nd của ${data.seller.display_name} (${data.products.length} sản phẩm) trên ${APP_CONFIG.name}`;
+  const image =
+    featured?.images?.[0]?.url ?? data.seller.banner_url ?? data.products[0]?.images?.[0]?.url;
 
   const canonicalUrl = featured
     ? `${APP_CONFIG.url}/${username}?item=${featured.id}`
