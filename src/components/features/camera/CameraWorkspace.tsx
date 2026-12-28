@@ -76,69 +76,76 @@ export function CameraWorkspace({ userId }: CameraWorkspaceProps) {
           }
         }
 
-        // 1. Request Presigned R2 PUT URLs
-        const presignRes = await fetch('/api/media/presign', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            productId,
-            count: files.length,
-            includeThumb: Boolean(thumbFile),
-          }),
-        });
-        const presignJson = (await presignRes.json()) as PresignResponse;
+        let directUploaded = false;
 
-        if (presignRes.ok && presignJson.ok && presignJson.mode === 'r2' && presignJson.uploads) {
-          // 2. Upload compressed WebP blobs directly from browser to Cloudflare R2 in parallel
-          await Promise.all([
-            ...presignJson.uploads.map(async (slot, idx) => {
-              const file = files[idx];
-              if (!file) return;
-              const putRes = await fetch(slot.uploadUrl, {
-                method: 'PUT',
-                headers: { 'Content-Type': file.type || 'image/webp' },
-                body: file,
-              });
-              if (!putRes.ok) {
-                throw new Error(`Tải ảnh ${idx + 1} lên R2 thất bại (HTTP ${putRes.status}).`);
-              }
-            }),
-            ...(thumbFile && presignJson.thumb
-              ? [
-                  fetch(presignJson.thumb.uploadUrl, {
-                    method: 'PUT',
-                    headers: { 'Content-Type': thumbFile.type || 'image/webp' },
-                    body: thumbFile,
-                  }).catch(() => undefined),
-                ]
-              : []),
-          ]);
-
-          const imagesPayload = presignJson.uploads.map((slot, idx) => ({
-            id: slot.id,
-            path: slot.path,
-            url: slot.publicUrl,
-            ...(idx === 0 && presignJson.thumb ? { thumb_url: presignJson.thumb.publicUrl } : {}),
-          }));
-
-          // 3. Send tiny JSON metadata to enqueue AI analysis
-          const enqueueRes = await fetch('/api/products/enqueue', {
+        // 1. Try Direct-to-R2 Presigned PUT upload first (fast, bypasses 4.5MB serverless limit)
+        try {
+          const presignRes = await fetch('/api/media/presign', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               productId,
-              isDraft: isDraftSnapshot,
-              captionTone,
-              captureProvince: province ?? undefined,
-              images: imagesPayload,
+              count: files.length,
+              includeThumb: Boolean(thumbFile),
             }),
           });
-          const enqueueJson = (await enqueueRes.json()) as { ok?: boolean; message?: string };
-          if (!enqueueRes.ok || !enqueueJson.ok) {
-            throw new Error(enqueueJson.message ?? `Không đẩy được vào hàng đợi (HTTP ${enqueueRes.status}).`);
+          const presignJson = (await presignRes.json()) as PresignResponse;
+
+          if (presignRes.ok && presignJson.ok && presignJson.mode === 'r2' && presignJson.uploads) {
+            await Promise.all([
+              ...presignJson.uploads.map(async (slot, idx) => {
+                const file = files[idx];
+                if (!file) return;
+                const putRes = await fetch(slot.uploadUrl, {
+                  method: 'PUT',
+                  body: file,
+                });
+                if (!putRes.ok) {
+                  throw new Error(`R2 PUT HTTP ${putRes.status}`);
+                }
+              }),
+              ...(thumbFile && presignJson.thumb
+                ? [
+                    fetch(presignJson.thumb.uploadUrl, {
+                      method: 'PUT',
+                      body: thumbFile,
+                    }).catch(() => undefined),
+                  ]
+                : []),
+            ]);
+
+            const imagesPayload = presignJson.uploads.map((slot, idx) => ({
+              id: slot.id,
+              path: slot.path,
+              url: slot.publicUrl,
+              ...(idx === 0 && presignJson.thumb ? { thumb_url: presignJson.thumb.publicUrl } : {}),
+            }));
+
+            const enqueueRes = await fetch('/api/products/enqueue', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                productId,
+                isDraft: isDraftSnapshot,
+                captionTone,
+                captureProvince: province ?? undefined,
+                images: imagesPayload,
+              }),
+            });
+            const enqueueJson = (await enqueueRes.json()) as { ok?: boolean; message?: string };
+            if (!enqueueRes.ok || !enqueueJson.ok) {
+              throw new Error(
+                enqueueJson.message ?? `Không đẩy được vào hàng đợi (HTTP ${enqueueRes.status}).`
+              );
+            }
+            directUploaded = true;
           }
-        } else {
-          // Local fallback without R2
+        } catch {
+          // Graceful fallback to same-origin FormData upload (e.g. when R2 CORS isn't configured yet)
+          directUploaded = false;
+        }
+
+        if (!directUploaded) {
           const fd = new FormData();
           fd.append('isDraft', String(isDraftSnapshot));
           fd.append('captionTone', captionTone);
