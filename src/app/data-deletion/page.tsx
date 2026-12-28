@@ -35,7 +35,7 @@ export default function DataDeletionPage() {
           )}&body=${encodeURIComponent(
             'Tôi yêu cầu xóa toàn bộ tài khoản và dữ liệu cá nhân trên 2handnet.\nEmail đăng nhập của tôi là: '
           )}`}
-          className="inline-flex min-h-[44px] w-full items-center justify-center rounded-[var(--radius-md)] bg-[var(--accent-primary)] px-4 text-[15px] font-semibold text-white"
+          className="inline-flex min-h-[44px] w-full items-center justify-center rounded-[var(--radius-md)] bg-[var(--accent-primary)] px-4 text-[15px] font-semibold text-[var(--accent-foreground)]"
         >
           Gửi email yêu cầu xóa dữ liệu
         </a>

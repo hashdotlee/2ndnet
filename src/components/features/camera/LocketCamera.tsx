@@ -76,7 +76,7 @@ export function LocketCamera({ onAnalyze, disabled = false }: LocketCameraProps)
           aria-label="Mẹo đo kích thước bằng vật chuẩn"
           className={`absolute top-3 left-3 inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-[12px] font-semibold backdrop-blur-sm transition-colors ${
             showScaleTip
-              ? 'bg-[var(--accent-primary)] text-white'
+              ? 'bg-[var(--accent-primary)] text-[var(--accent-foreground)]'
               : 'bg-[var(--bg-overlay)] text-[var(--text-primary)]'
           }`}
         >

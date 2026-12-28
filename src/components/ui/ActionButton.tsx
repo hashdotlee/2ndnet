@@ -10,7 +10,7 @@ interface ActionButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const VARIANT_STYLES: Record<Variant, string> = {
   primary:
-    'bg-[var(--accent-primary)] text-white hover:bg-[var(--accent-hover)] font-semibold',
+    'bg-[var(--accent-primary)] text-[var(--accent-foreground)] hover:bg-[var(--accent-hover)] font-semibold',
   surface:
     'bg-[var(--bg-elevated)] text-white border border-[var(--border-subtle)] hover:bg-[var(--bg-surface)] font-medium',
   ghost:

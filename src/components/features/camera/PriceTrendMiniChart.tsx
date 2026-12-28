@@ -286,7 +286,7 @@ export function PriceTrendMiniChart({
               {error.isUpgrade ? (
                 <Link
                   href="/pricing"
-                  className="inline-flex min-h-[38px] items-center justify-center rounded-[var(--radius-sm)] bg-[var(--accent-primary)] px-4 text-[13px] font-semibold text-white"
+                  className="inline-flex min-h-[38px] items-center justify-center rounded-[var(--radius-sm)] bg-[var(--accent-primary)] px-4 text-[13px] font-semibold text-[var(--accent-foreground)]"
                 >
                   Xem gói nâng cấp
                 </Link>
@@ -330,7 +330,7 @@ export function PriceTrendMiniChart({
                   onApplySuggestedPrice(scenarioSuggestedPrice);
                   setDrawerOpen(false);
                 }}
-                className="min-h-[40px] whitespace-nowrap rounded-[var(--radius-sm)] bg-[var(--accent-primary)] px-3 text-[13px] font-semibold text-white"
+                className="min-h-[40px] whitespace-nowrap rounded-[var(--radius-sm)] bg-[var(--accent-primary)] px-3 text-[13px] font-semibold text-[var(--accent-foreground)]"
               >
                 Áp dụng giá này
               </button>
