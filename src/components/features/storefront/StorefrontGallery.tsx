@@ -49,7 +49,7 @@ export function StorefrontGallery({
 }: StorefrontGalleryProps) {
   const [query, setQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
-  const [onlyAvailable, setOnlyAvailable] = useState(false);
+  const [onlyAvailable, setOnlyAvailable] = useState(true);
   const [reelsProductId, setReelsProductId] = useState<string | null>(initialItemId);
   const [shareMenuOpen, setShareMenuOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
