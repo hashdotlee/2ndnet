@@ -30,6 +30,7 @@ export function ShopSettingsCard({
   initialBannerUrl = '',
 }: ShopSettingsCardProps) {
   const bannerInputRef = useRef<HTMLInputElement | null>(null);
+  const [displayName, setDisplayName] = useState('');
   const [username, setUsername] = useState(initialUsername);
   const [zaloPhone, setZaloPhone] = useState(initialZaloPhone);
   const [messengerLink, setMessengerLink] = useState(initialMessengerLink);
@@ -50,6 +51,7 @@ export function ShopSettingsCard({
         (json: {
           ok?: boolean;
           profile?: {
+            display_name?: string | null;
             username?: string | null;
             zalo_phone?: string | null;
             messenger_link?: string | null;
@@ -58,6 +60,8 @@ export function ShopSettingsCard({
           };
         }) => {
           if (cancelled || !json.ok || !json.profile) return;
+          if (json.profile.display_name !== undefined)
+            setDisplayName(json.profile.display_name ?? '');
           if (json.profile.username) setUsername(json.profile.username);
           if (json.profile.zalo_phone !== undefined) setZaloPhone(json.profile.zalo_phone ?? '');
           if (json.profile.messenger_link !== undefined)
@@ -109,6 +113,7 @@ export function ShopSettingsCard({
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          display_name: displayName.trim() || undefined,
           username: username.trim().toLowerCase(),
           zalo_phone: zaloPhone.trim() || null,
           messenger_link: messengerLink.trim() || null,
@@ -140,6 +145,19 @@ export function ShopSettingsCard({
         <Link2 className="h-4 w-4 text-[var(--accent-primary)]" />
         Đường link gian hàng &amp; Liên hệ
       </div>
+
+      <label className="block space-y-1">
+        <span className="text-[var(--text-xs)] text-[var(--text-secondary)]">
+          Tên người dùng / Tên shop
+        </span>
+        <input
+          type="text"
+          value={displayName}
+          onChange={(e) => setDisplayName(e.target.value)}
+          placeholder="VD: Kho đồ 2nd của Minh"
+          className="min-h-[44px] w-full rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 text-[var(--text-base)] text-[var(--text-primary)]"
+        />
+      </label>
 
       <label className="block space-y-1">
         <span className="text-[var(--text-xs)] text-[var(--text-secondary)]">

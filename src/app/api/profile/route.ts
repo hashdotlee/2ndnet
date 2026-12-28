@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
 const updateProfileSchema = z.object({
+  display_name: z.string().trim().min(1, 'Tên hiển thị không được để trống').max(60).optional(),
   username: z
     .string()
     .trim()
@@ -33,7 +34,7 @@ export async function GET() {
 
     const { data, error } = await supabase
       .from('profiles')
-      .select('username, zalo_phone, messenger_link, accent_color, banner_url')
+      .select('display_name, username, zalo_phone, messenger_link, accent_color, banner_url')
       .eq('id', user.id)
       .single();
 
@@ -71,6 +72,7 @@ export async function PATCH(request: Request) {
     const { data, error } = await supabase
       .from('profiles')
       .update({
+        ...(parsed.data.display_name ? { display_name: parsed.data.display_name } : {}),
         username: parsed.data.username,
         zalo_phone: parsed.data.zalo_phone || null,
         messenger_link: parsed.data.messenger_link || null,
@@ -78,7 +80,7 @@ export async function PATCH(request: Request) {
         ...(parsed.data.banner_url !== undefined ? { banner_url: parsed.data.banner_url || null } : {}),
       })
       .eq('id', user.id)
-      .select('username, zalo_phone, messenger_link, accent_color, banner_url')
+      .select('display_name, username, zalo_phone, messenger_link, accent_color, banner_url')
       .single();
 
     if (error) {
