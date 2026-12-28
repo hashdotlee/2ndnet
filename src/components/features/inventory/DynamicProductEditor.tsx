@@ -71,6 +71,7 @@ export function DynamicProductEditor({
   const [product, setProduct] = useState<EditableProduct | null>(null);
   const [definitions, setDefinitions] = useState<AttributeDefinition[]>([]);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -114,6 +115,7 @@ export function DynamicProductEditor({
   async function handleSave() {
     if (!product) return;
     setSaving(true);
+    setSaveError(null);
     try {
       const effectiveInvStatus =
         product.inventory_status ??
@@ -149,11 +151,13 @@ export function DynamicProductEditor({
           },
         }),
       });
-      const json = (await res.json()) as { ok: boolean; product?: EditableProduct };
+      const json = (await res.json()) as { ok: boolean; product?: EditableProduct; message?: string };
       if (json.ok && json.product) {
         setCachedProductDetail(product.id, json.product, definitions);
         onSaved(json.product);
         onClose();
+      } else {
+        setSaveError(json.message ?? 'Không thể lưu thay đổi.');
       }
     } finally {
       setSaving(false);
@@ -621,6 +625,12 @@ export function DynamicProductEditor({
                 onChange={(attributes) => setProduct({ ...product, attributes })}
               />
             </>
+          )}
+
+          {saveError && (
+            <p className="rounded-[var(--radius-sm)] bg-[var(--status-sold)]/15 px-3 py-2 text-[12px] font-medium text-[var(--status-sold)]">
+              {saveError}
+            </p>
           )}
 
           <div className="grid grid-cols-[1fr_auto] items-center gap-2 pt-1">

@@ -12,18 +12,18 @@ function getProductDetailCacheKey(sellerId: string, productId: string): string {
 }
 
 const updateProductSchema = z.object({
-  title: z.string().min(1).max(160).optional(),
-  brand: z.string().max(80).optional(),
-  condition_percent: z.number().int().min(0).max(100).optional(),
-  condition_notes: z.string().max(600).optional(),
+  title: z.string().trim().min(1).max(160).nullable().optional(),
+  brand: z.string().max(80).nullable().optional(),
+  condition_percent: z.number().int().min(0).max(100).nullable().optional(),
+  condition_notes: z.string().max(600).nullable().optional(),
   listed_price: z.number().int().nonnegative().nullable().optional(),
   purchase_price: z.number().int().nonnegative().nullable().optional(),
   quantity: z.number().int().min(0).optional(),
   sale_status: saleStatusSchema.optional(),
   inventory_status: z.enum(['in_vault', 'listed', 'reserved', 'sold', 'archived']).optional(),
   sold_price: z.number().int().nonnegative().nullable().optional(),
-  ai_caption: z.string().max(2000).optional(),
-  attributes: z.record(z.string(), productAttributeValueSchema).optional(),
+  ai_caption: z.string().max(2000).nullable().optional(),
+  attributes: z.record(z.string(), productAttributeValueSchema.nullable()).optional(),
 });
 
 export async function GET(
@@ -99,10 +99,22 @@ export async function PATCH(
 
   const parsed = updateProductSchema.safeParse(await request.json());
   if (!parsed.success) {
-    return NextResponse.json({ ok: false, message: 'Dữ liệu cập nhật không hợp lệ.' }, { status: 400 });
+    return NextResponse.json(
+      { ok: false, message: parsed.error.issues[0]?.message ?? 'Dữ liệu cập nhật không hợp lệ.' },
+      { status: 400 }
+    );
   }
 
   const updatePayload: Record<string, unknown> = { ...parsed.data };
+  if (parsed.data.attributes) {
+    const cleanAttrs: Record<string, string | number | string[]> = {};
+    for (const [k, v] of Object.entries(parsed.data.attributes)) {
+      if (v !== null && v !== undefined) {
+        cleanAttrs[k] = v;
+      }
+    }
+    updatePayload.attributes = cleanAttrs;
+  }
   if (parsed.data.sale_status === 'sold') {
     updatePayload.sold_at = new Date().toISOString();
   } else if (parsed.data.sale_status) {
@@ -118,9 +130,14 @@ export async function PATCH(
     .select('*')
     .single();
 
-  if (error && error.message.toLowerCase().includes('inventory_status')) {
+  if (
+    error &&
+    (error.message.toLowerCase().includes('column') ||
+      error.message.toLowerCase().includes('schema cache'))
+  ) {
     const fallbackPayload = { ...updatePayload };
     delete fallbackPayload.inventory_status;
+    delete fallbackPayload.purchase_price;
     const retry = await supabase
       .from('products')
       .update(fallbackPayload)
