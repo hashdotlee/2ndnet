@@ -72,14 +72,25 @@ function getPromoInfo(item: CatalogProductItem): {
 }
 
 async function loadImageBitmapSafe(url: string): Promise<ImageBitmap | null> {
-  try {
-    const res = await fetch(url);
-    if (!res.ok) return null;
-    const blob = await res.blob();
-    return await createImageBitmap(blob);
-  } catch {
-    return null;
+  const tryFetch = async (target: string): Promise<ImageBitmap | null> => {
+    try {
+      const res = await fetch(target);
+      if (!res.ok) return null;
+      const blob = await res.blob();
+      return await createImageBitmap(blob);
+    } catch {
+      return null;
+    }
+  };
+
+  if (url.startsWith('data:') || url.startsWith('/')) {
+    return tryFetch(url);
   }
+
+  // Try direct fetch first; fall back to same-origin media proxy if R2 CORS blocks browser fetch
+  const direct = await tryFetch(url);
+  if (direct) return direct;
+  return tryFetch(`/api/media/proxy?url=${encodeURIComponent(url)}`);
 }
 
 function drawCoverBitmap(

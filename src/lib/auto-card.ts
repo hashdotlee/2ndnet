@@ -453,8 +453,16 @@ export async function downloadAutoCardImage({
     ...watermark,
   };
 
-  const res = await fetch(imageUrl);
-  const blob = await res.blob();
+  let blob: Blob;
+  try {
+    const res = await fetch(imageUrl);
+    if (!res.ok) throw new Error('direct_fetch_failed');
+    blob = await res.blob();
+  } catch {
+    const proxyRes = await fetch(`/api/media/proxy?url=${encodeURIComponent(imageUrl)}`);
+    if (!proxyRes.ok) throw new Error('Không tải được ảnh sản phẩm.');
+    blob = await proxyRes.blob();
+  }
 
   // If cover image has no watermark/overlay enabled, download the untouched original file directly
   if (isCover && config.style === 'off') {
