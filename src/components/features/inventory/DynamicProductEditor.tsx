@@ -545,13 +545,13 @@ export function DynamicProductEditor({
           )}
 
           {/* 5. Footer Save & Delete */}
-          <div className="flex items-center gap-2 pt-1">
+          <div className="flex w-full items-center gap-2 pt-1">
             {confirmDelete ? (
               <button
                 type="button"
                 onClick={() => void handleDelete()}
                 disabled={deleting}
-                className="h-11 rounded-[12px] bg-red-600 px-3.5 text-[13px] font-bold text-white"
+                className="h-11 shrink-0 whitespace-nowrap rounded-[12px] bg-red-600 px-3.5 text-[13px] font-bold text-white active:scale-95 disabled:opacity-60"
               >
                 {deleting ? 'Đang xóa...' : 'Xác nhận xóa'}
               </button>
@@ -560,12 +560,16 @@ export function DynamicProductEditor({
                 type="button"
                 onClick={() => setConfirmDelete(true)}
                 aria-label="Xóa sản phẩm"
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-red-400"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-red-400 active:scale-95"
               >
                 <Trash2 className="h-4 w-4" />
               </button>
             )}
-            <ActionButton fullWidth onClick={() => void handleSave()} disabled={saving}>
+            <ActionButton
+              className="min-w-0 flex-1 whitespace-nowrap"
+              onClick={() => void handleSave()}
+              disabled={saving}
+            >
               {saving ? 'Đang lưu...' : 'Lưu thay đổi'}
             </ActionButton>
           </div>
