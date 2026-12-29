@@ -497,122 +497,226 @@ export async function downloadAutoCardImage({
   const linkWithLocation = [cleanLink, provinceLabel].filter(Boolean).join(' · ');
 
   if (isCover && config.style !== 'off') {
-    // Standard Facebook Portrait Post ratio: 1080 x 1350 (4:5)
-    // Top 76% (1080x1026): 100% unobstructed product photo
-    // Bottom 24% (1080x324): dedicated sleek dark info bar (zero overlap on product!)
-    const W = 1080;
-    const H = 1350;
-    const photoH = 1026;
-    const footerY = photoH;
-    const footerH = H - photoH;
-
+    // Editorial Widescreen Product Banner (1600 x 900, 16:9) inspired by clean commercial ads:
+    // Right side: unobstructed product photo
+    // Left side: smooth warm-white (#F6F4F0) gradient fade with crisp dark-navy typography
+    const W = 1600;
+    const H = 900;
     canvas.width = W;
     canvas.height = H;
 
-    // 1. Dark sleek background
-    ctx.fillStyle = '#09090b';
+    // 1. Warm off-white base canvas
+    ctx.fillStyle = '#F6F4F0';
     ctx.fillRect(0, 0, W, H);
 
-    // 2. Subtle blurred ambient fill inside photo frame so any aspect ratio looks native
+    // 2. Draw product photo on the right side (~64% width) cleanly without obscuring key details
+    const photoAreaX = 560;
+    const photoAreaW = W - photoAreaX;
     ctx.save();
     ctx.beginPath();
-    ctx.rect(0, 0, W, photoH);
+    ctx.rect(photoAreaX, 0, photoAreaW, H);
     ctx.clip();
-    const coverScale = Math.max(W / bitmap.width, photoH / bitmap.height);
+
+    // Soft blurred ambient fill in photo area
+    const coverScale = Math.max(photoAreaW / bitmap.width, H / bitmap.height);
     const bgW = bitmap.width * coverScale;
     const bgH = bitmap.height * coverScale;
-    ctx.filter = 'blur(28px) brightness(0.35)';
-    ctx.drawImage(bitmap, (W - bgW) / 2, (photoH - bgH) / 2, bgW, bgH);
+    ctx.filter = 'blur(24px) brightness(0.92)';
+    ctx.drawImage(
+      bitmap,
+      photoAreaX + (photoAreaW - bgW) / 2,
+      (H - bgH) / 2,
+      bgW,
+      bgH
+    );
     ctx.filter = 'none';
 
-    // 3. Draw full product image with object-contain (0% cropped, 0% covered!)
-    const containScale = Math.min(W / bitmap.width, photoH / bitmap.height);
+    // Crisp full product image centered in the right zone
+    const containScale = Math.min((photoAreaW - 40) / bitmap.width, (H - 40) / bitmap.height);
     const drawW = bitmap.width * containScale;
     const drawH = bitmap.height * containScale;
-    ctx.drawImage(bitmap, (W - drawW) / 2, (photoH - drawH) / 2, drawW, drawH);
+    ctx.drawImage(
+      bitmap,
+      photoAreaX + (photoAreaW - drawW) / 2,
+      (H - drawH) / 2,
+      drawW,
+      drawH
+    );
     ctx.restore();
     bitmap.close();
 
-    // 4. Optional subtle semi-transparent condition badge at top-right (non-intrusive)
-    if (conditionPercent !== null) {
-      ctx.save();
-      const badgeText = `Độ mới ${conditionPercent}%`;
-      ctx.font = '700 24px sans-serif';
-      const bw = ctx.measureText(badgeText).width + 36;
-      const bh = 44;
-      const bx = W - bw - 24;
-      const by = 24;
-      ctx.fillStyle = 'rgba(9, 9, 11, 0.55)';
-      ctx.beginPath();
-      ctx.roundRect(bx, by, bw, bh, bh / 2);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-      ctx.fillStyle = '#FFFFFF';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(badgeText, bx + 18, by + bh / 2);
-      ctx.restore();
+    // 3. Smooth horizontal warm-white gradient fade from left into the product photo
+    const fadeGrad = ctx.createLinearGradient(0, 0, 880, 0);
+    fadeGrad.addColorStop(0, '#F6F4F0');
+    fadeGrad.addColorStop(0.58, '#F6F4F0');
+    fadeGrad.addColorStop(0.76, 'rgba(246, 244, 240, 0.88)');
+    fadeGrad.addColorStop(1, 'rgba(246, 244, 240, 0)');
+    ctx.fillStyle = fadeGrad;
+    ctx.fillRect(0, 0, 900, H);
+
+    const padX = 64;
+    let curY = 52;
+
+    // 4. Top Brand Header (App Logo + Shop Name)
+    const brandText = (shopLabel || '2HANDNET').toUpperCase();
+    try {
+      const logoRes = await fetch('/icons/logo.png');
+      if (logoRes.ok) {
+        const logoBmp = await createImageBitmap(await logoRes.blob());
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(padX, curY, 38, 38, 8);
+        ctx.clip();
+        ctx.drawImage(logoBmp, padX, curY, 38, 38);
+        ctx.restore();
+        logoBmp.close();
+      }
+    } catch {
+      // optional logo icon
     }
 
-    // 5. Dedicated bottom info panel (never touches the product photo)
-    ctx.fillStyle = '#09090b';
-    ctx.fillRect(0, footerY, W, footerH);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
-    ctx.fillRect(0, footerY, W, 1.5);
+    ctx.fillStyle = '#14181F';
+    ctx.font = '800 22px sans-serif';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(brandText.slice(0, 34), padX + 50, curY + 19);
+    curY += 74;
 
-    const padX = 40;
-    let curY = footerY + 32;
+    // 5. Warm Terracotta Pill Badge (Condition / 2nd-hand status)
+    const pillText =
+      conditionPercent !== null
+        ? `ĐỒ 2ND TUYỂN CHỌN · ĐỘ MỚI ${conditionPercent}%`
+        : 'ĐỒ 2ND TUYỂN CHỌN · SẴN HÀNG';
+    ctx.font = '700 20px sans-serif';
+    const pillPadX = 22;
+    const pillH = 42;
+    const pillW = ctx.measureText(pillText).width + pillPadX * 2;
+    ctx.fillStyle = '#C9785D';
+    ctx.beginPath();
+    ctx.roundRect(padX, curY, pillW, pillH, pillH / 2);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(pillText, padX + pillPadX, curY + pillH / 2);
+    curY += pillH + 26;
 
-    // Title
-    ctx.fillStyle = '#FAFAFA';
-    ctx.font = '800 38px sans-serif';
+    // 6. 2-Line Bold Editorial Product Title
+    const cleanTitle = title.trim().toUpperCase();
+    const words = cleanTitle.split(/\s+/);
+    let line1 = '';
+    let line2 = '';
+    if (words.length <= 3) {
+      line1 = cleanTitle.slice(0, 24);
+    } else {
+      const splitAt = Math.ceil(words.length / 2);
+      line1 = words.slice(0, splitAt).join(' ').slice(0, 26);
+      line2 = words.slice(splitAt).join(' ').slice(0, 24);
+    }
+
     ctx.textBaseline = 'top';
-    ctx.fillText(title.slice(0, 44), padX, curY);
+    ctx.fillStyle = '#14181F';
+    ctx.font = '800 44px sans-serif';
+    ctx.fillText(line1, padX, curY);
     curY += 54;
 
-    // Price Pill + Spec Chips on the same row
-    const priceText = formatVnd(listedPrice);
-    ctx.font = '800 32px sans-serif';
-    const pricePadX = 24;
-    const priceH = 54;
-    const priceW = ctx.measureText(priceText).width + pricePadX * 2;
-
-    ctx.fillStyle = '#FAFAFA';
-    ctx.beginPath();
-    ctx.roundRect(padX, curY, priceW, priceH, priceH / 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#09090B';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(priceText, padX + pricePadX, curY + priceH / 2);
-
-    // Up to 3 clean Vietnamese spec chips next to price
-    const chips = (publicSpecs ?? []).slice(0, 3);
-    let chipX = padX + priceW + 14;
-    const maxRight = W - padX;
-    ctx.font = '600 22px sans-serif';
-    for (const spec of chips) {
-      const label = `${spec.label}: ${spec.value}`.slice(0, 24);
-      const cw = ctx.measureText(label).width + 28;
-      if (chipX + cw > maxRight) break;
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
-      ctx.beginPath();
-      ctx.roundRect(chipX, curY + 7, cw, 40, 20);
-      ctx.fill();
-      ctx.fillStyle = '#E4E4E7';
-      ctx.fillText(label, chipX + 14, curY + 27);
-      chipX += cw + 10;
+    if (line2) {
+      ctx.fillStyle = '#1B324B';
+      ctx.font = '900 56px sans-serif';
+      ctx.fillText(line2, padX, curY);
+      curY += 72;
+    } else {
+      curY += 16;
     }
 
-    curY += priceH + 26;
+    // 7. Bullet Highlights (up to 4 clean Vietnamese specs)
+    const bullets = (publicSpecs ?? []).slice(0, 4).map((s) => `${s.label}: ${s.value}`);
+    if (bullets.length === 0) {
+      if (conditionPercent !== null) bullets.push(`Tình trạng ngoại hình mới ${conditionPercent}%`);
+      if (provinceLabel) bullets.push(`Giao dịch nhanh tại ${provinceLabel}`);
+      bullets.push('Ảnh thật sản phẩm, kiểm tra thoải mái');
+    }
 
-    // Footer shop name & link
-    const footerLine = [shopLabel, linkWithLocation].filter(Boolean).join('  ·  ');
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+    ctx.fillStyle = '#1F2937';
     ctx.font = '600 23px sans-serif';
+    for (const line of bullets.slice(0, 4)) {
+      ctx.fillText(`•  ${line.slice(0, 42)}`, padX, curY);
+      curY += 36;
+    }
+    curY += 18;
+
+    // 8. Framed Price Box
+    const priceBoxW = 460;
+    const priceBoxH = 120;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.beginPath();
+    ctx.roundRect(padX, curY, priceBoxW, priceBoxH, 18);
+    ctx.fill();
+    ctx.strokeStyle = '#CBD5E1';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.fillStyle = '#334155';
+    ctx.font = '700 21px sans-serif';
+    ctx.fillText('GIÁ BÁN:', padX + 24, curY + 18);
+
+    ctx.fillStyle = '#1B324B';
+    ctx.font = '900 50px sans-serif';
+    ctx.fillText(formatVnd(listedPrice), padX + 24, curY + 52);
+    curY += priceBoxH + 26;
+
+    // 9. Navy CTA Pill ("MUA NGAY >")
+    const ctaW = 240;
+    const ctaH = 56;
+    ctx.fillStyle = '#1B324B';
+    ctx.beginPath();
+    ctx.roundRect(padX, curY, ctaW, ctaH, ctaH / 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '800 24px sans-serif';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('MUA NGAY', padX + 34, curY + ctaH / 2);
+
+    // White circle with navy arrow
+    const arrowCx = padX + ctaW - 34;
+    const arrowCy = curY + ctaH / 2;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(arrowCx, arrowCy, 15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#1B324B';
+    ctx.font = '900 20px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('›', arrowCx + 1, arrowCy - 1);
+    ctx.textAlign = 'left';
+
+    // 10. Bottom Contact Line
+    ctx.fillStyle = '#334155';
+    ctx.font = '600 21px sans-serif';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText(linkWithLocation.slice(0, 56), padX, H - 36);
+
+    // 11. Bottom-right floating white shop pill
+    const badgeW = 250;
+    const badgeH = 68;
+    const badgeX = W - badgeW - 32;
+    const badgeY = H - badgeH - 32;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.16)';
+    ctx.shadowBlur = 18;
+    ctx.shadowOffsetY = 6;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.roundRect(badgeX, badgeY, badgeW, badgeH, 16);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.fillStyle = '#1B324B';
+    ctx.font = '800 18px sans-serif';
     ctx.textBaseline = 'top';
-    ctx.fillText(footerLine.slice(0, 68), padX, curY);
+    ctx.fillText('XEM KỆ HÀNG', badgeX + 20, badgeY + 14);
+    ctx.fillStyle = '#64748B';
+    ctx.font = '600 15px sans-serif';
+    ctx.fillText(cleanLink.slice(0, 26), badgeX + 20, badgeY + 40);
   } else {
     canvas.width = bitmap.width;
     canvas.height = bitmap.height;
