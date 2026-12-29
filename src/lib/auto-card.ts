@@ -521,17 +521,45 @@ export async function downloadAutoCardImage({
     ctx.drawImage(bitmap, drawX, drawY, drawW, drawH);
     bitmap.close();
 
-    // 2. Smooth translucent warm-white gradient overlaid on top of the left side of the photo
-    const fadeGrad = ctx.createLinearGradient(0, 0, W * 0.72, 0);
-    fadeGrad.addColorStop(0, 'rgba(246, 244, 240, 0.96)');
-    fadeGrad.addColorStop(0.42, 'rgba(246, 244, 240, 0.92)');
-    fadeGrad.addColorStop(0.68, 'rgba(246, 244, 240, 0.55)');
+    // 2. Tighter translucent warm-white gradient so the product photo owns ~60%+ of the canvas
+    const fadeGrad = ctx.createLinearGradient(0, 0, W * 0.58, 0);
+    fadeGrad.addColorStop(0, 'rgba(246, 244, 240, 0.97)');
+    fadeGrad.addColorStop(0.55, 'rgba(246, 244, 240, 0.92)');
+    fadeGrad.addColorStop(0.80, 'rgba(246, 244, 240, 0.50)');
     fadeGrad.addColorStop(1, 'rgba(246, 244, 240, 0)');
     ctx.fillStyle = fadeGrad;
-    ctx.fillRect(0, 0, W * 0.75, H);
+    ctx.fillRect(0, 0, W * 0.60, H);
 
-    const padX = 64;
-    let curY = 52;
+    // Helper: wrap Vietnamese text cleanly by pixel width without chopping words mid-sentence
+    const wrapLines = (text: string, maxWidth: number, maxLines: number): string[] => {
+      const words = text.trim().split(/\s+/).filter(Boolean);
+      const lines: string[] = [];
+      let current = '';
+      for (const word of words) {
+        const candidate = current ? `${current} ${word}` : word;
+        if (ctx.measureText(candidate).width <= maxWidth || !current) {
+          current = candidate;
+        } else {
+          lines.push(current);
+          current = word;
+          if (lines.length === maxLines - 1) break;
+        }
+      }
+      if (current && lines.length < maxLines) {
+        const usedWordCount = lines.join(' ').split(/\s+/).filter(Boolean).length;
+        const remainder = words.slice(usedWordCount).join(' ');
+        let lastLine = remainder || current;
+        while (ctx.measureText(lastLine).width > maxWidth && lastLine.length > 6) {
+          lastLine = `${lastLine.slice(0, -2).trim()}…`;
+        }
+        lines.push(lastLine);
+      }
+      return lines;
+    };
+
+    const padX = 52;
+    const maxTextW = 560;
+    let curY = 44;
 
     // 4. Top Brand Header (App Logo + Shop Name)
     const brandText = (shopLabel || '2HANDNET').toUpperCase();
@@ -575,35 +603,21 @@ export async function downloadAutoCardImage({
     ctx.fillText(pillText, padX + pillPadX, curY + pillH / 2);
     curY += pillH + 26;
 
-    // 6. 2-Line Bold Editorial Product Title
+    // 6. Full-info Auto-Wrapped Editorial Product Title (never arbitrarily sliced!)
     const cleanTitle = title.trim().toUpperCase();
-    const words = cleanTitle.split(/\s+/);
-    let line1 = '';
-    let line2 = '';
-    if (words.length <= 3) {
-      line1 = cleanTitle.slice(0, 24);
-    } else {
-      const splitAt = Math.ceil(words.length / 2);
-      line1 = words.slice(0, splitAt).join(' ').slice(0, 26);
-      line2 = words.slice(splitAt).join(' ').slice(0, 24);
-    }
-
+    const titleFontSize = cleanTitle.length > 36 ? 38 : 44;
     ctx.textBaseline = 'top';
-    ctx.fillStyle = '#14181F';
-    ctx.font = '800 44px sans-serif';
-    ctx.fillText(line1, padX, curY);
-    curY += 54;
+    ctx.font = `900 ${titleFontSize}px sans-serif`;
+    const titleLines = wrapLines(cleanTitle, maxTextW, 3);
 
-    if (line2) {
-      ctx.fillStyle = '#1B324B';
-      ctx.font = '900 56px sans-serif';
-      ctx.fillText(line2, padX, curY);
-      curY += 72;
-    } else {
-      curY += 16;
-    }
+    titleLines.forEach((tLine, idx) => {
+      ctx.fillStyle = idx === 0 ? '#14181F' : '#1B324B';
+      ctx.fillText(tLine, padX, curY);
+      curY += titleFontSize + 10;
+    });
+    curY += 12;
 
-    // 7. Bullet Highlights (up to 4 clean Vietnamese specs)
+    // 7. Bullet Highlights (auto-wrapped cleanly so full details are readable)
     const bullets = (publicSpecs ?? []).slice(0, 4).map((s) => `${s.label}: ${s.value}`);
     if (bullets.length === 0) {
       if (conditionPercent !== null) bullets.push(`Tình trạng ngoại hình mới ${conditionPercent}%`);
@@ -612,16 +626,22 @@ export async function downloadAutoCardImage({
     }
 
     ctx.fillStyle = '#1F2937';
-    ctx.font = '600 23px sans-serif';
-    for (const line of bullets.slice(0, 4)) {
-      ctx.fillText(`•  ${line.slice(0, 42)}`, padX, curY);
-      curY += 36;
+    ctx.font = '600 21px sans-serif';
+    const maxBulletBottom = H - 305;
+    for (const item of bullets.slice(0, 4)) {
+      const wrapped = wrapLines(item, maxTextW - 24, 2);
+      if (curY + wrapped.length * 29 > maxBulletBottom) break;
+      wrapped.forEach((bLine, i) => {
+        ctx.fillText(i === 0 ? `•  ${bLine}` : `    ${bLine}`, padX, curY);
+        curY += 29;
+      });
+      curY += 4;
     }
-    curY += 18;
+    curY += 12;
 
     // 8. Framed Price Box
-    const priceBoxW = 460;
-    const priceBoxH = 120;
+    const priceBoxW = 430;
+    const priceBoxH = 114;
     ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
     ctx.beginPath();
     ctx.roundRect(padX, curY, priceBoxW, priceBoxH, 18);
