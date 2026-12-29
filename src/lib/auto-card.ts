@@ -7,6 +7,7 @@ import {
 
 interface AutoCardInput {
   imageUrl: string;
+  extraImageUrls?: string[];
   title: string;
   conditionPercent: number | null;
   listedPrice: number | null;
@@ -436,6 +437,7 @@ function drawCoverInfoOverlay(
 
 export async function downloadAutoCardImage({
   imageUrl,
+  extraImageUrls = [],
   title,
   conditionPercent,
   listedPrice,
@@ -669,7 +671,75 @@ export async function downloadAutoCardImage({
     ctx.textBaseline = 'bottom';
     ctx.fillText(linkWithLocation.slice(0, 56), padX, H - 36);
 
-    // 11. Bottom-right floating white QR card ("QUÉT MÃ ĐẶT HÀNG" + real scannable QR code)
+    // 11. Optional extra photos strip neatly stacked on the top-right (when product has >1 photo)
+    const extrasToShow = extraImageUrls.slice(0, 3);
+    if (extrasToShow.length > 0) {
+      const thumbSize = 152;
+      const thumbGap = 16;
+      const thumbX = W - thumbSize - 32;
+      let thumbY = 32;
+
+      const loadedExtras = await Promise.all(
+        extrasToShow.map(async (url) => {
+          try {
+            const res = await fetch(url);
+            if (!res.ok) throw new Error('direct_fail');
+            return await createImageBitmap(await res.blob());
+          } catch {
+            try {
+              const pRes = await fetch(`/api/media/proxy?url=${encodeURIComponent(url)}`);
+              if (!pRes.ok) return null;
+              return await createImageBitmap(await pRes.blob());
+            } catch {
+              return null;
+            }
+          }
+        })
+      );
+
+      for (let idx = 0; idx < loadedExtras.length; idx += 1) {
+        const extraBmp = loadedExtras[idx];
+        if (!extraBmp) continue;
+
+        ctx.save();
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.28)';
+        ctx.shadowBlur = 16;
+        ctx.shadowOffsetY = 5;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.roundRect(thumbX - 4, thumbY - 4, thumbSize + 8, thumbSize + 8, 20);
+        ctx.fill();
+        ctx.restore();
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(thumbX, thumbY, thumbSize, thumbSize, 16);
+        ctx.clip();
+        const s = Math.max(thumbSize / extraBmp.width, thumbSize / extraBmp.height);
+        const tw = extraBmp.width * s;
+        const th = extraBmp.height * s;
+        ctx.drawImage(extraBmp, thumbX + (thumbSize - tw) / 2, thumbY + (thumbSize - th) / 2, tw, th);
+
+        // If more than 3 extra photos exist, show "+N" overlay on the 3rd thumbnail
+        const remaining = extraImageUrls.length - 3;
+        if (idx === 2 && remaining > 0) {
+          ctx.fillStyle = 'rgba(9, 9, 11, 0.62)';
+          ctx.fillRect(thumbX, thumbY, thumbSize, thumbSize);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = '800 32px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(`+${remaining}`, thumbX + thumbSize / 2, thumbY + thumbSize / 2);
+          ctx.textAlign = 'left';
+        }
+        ctx.restore();
+        extraBmp.close();
+
+        thumbY += thumbSize + thumbGap;
+      }
+    }
+
+    // 12. Bottom-right floating white QR card ("QUÉT MÃ ĐẶT HÀNG" + real scannable QR code)
     const qrSize = 112;
     const badgeW = 296;
     const badgeH = 136;
@@ -787,6 +857,7 @@ export async function downloadAllWatermarkedImages(
     await downloadAutoCardImage({
       ...meta,
       imageUrl: img.url,
+      extraImageUrls: i === 0 ? images.slice(1).map((item) => item.url) : [],
       isCover: i === 0,
       fileName: i === 0 ? `2handnet-bia-${Date.now()}.png` : `2handnet-${i + 1}-${Date.now()}.webp`,
     });
