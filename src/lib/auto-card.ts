@@ -479,8 +479,6 @@ export async function downloadAutoCardImage({
   const bitmap = await createImageBitmap(blob);
 
   const canvas = document.createElement('canvas');
-  canvas.width = bitmap.width;
-  canvas.height = bitmap.height;
   const ctx = canvas.getContext('2d');
   if (!ctx) {
     bitmap.close();
@@ -489,71 +487,180 @@ export async function downloadAutoCardImage({
 
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(bitmap, 0, 0);
-  bitmap.close();
 
-  if (config.style !== 'off') {
-    const cleanLink = watermarkLink
-      ? watermarkLink.replace(/^https?:\/\//, '')
-      : '2handnet.shop';
-    const customLabel = config.customText.trim();
-    const shopLabel = customLabel || shopName?.trim().slice(0, 28) || '';
-    const provinceLabel = locationProvince?.trim() || '';
-    const linkWithLocation = [cleanLink, provinceLabel].filter(Boolean).join(' · ');
+  const cleanLink = watermarkLink
+    ? watermarkLink.replace(/^https?:\/\//, '')
+    : '2handnet.shop';
+  const customLabel = config.customText.trim();
+  const shopLabel = customLabel || shopName?.trim().slice(0, 28) || '';
+  const provinceLabel = locationProvince?.trim() || '';
+  const linkWithLocation = [cleanLink, provinceLabel].filter(Boolean).join(' · ');
 
-    const metaParts = [
-      config.showPriceInfo && listedPrice !== null ? formatVnd(listedPrice) : null,
-      config.showPriceInfo && conditionPercent !== null ? `Độ mới ${conditionPercent}%` : null,
-      config.showDimensions && dimensionsLabel?.trim() ? `KT ${dimensionsLabel.trim()}` : null,
-    ].filter(Boolean);
-    const metaText = metaParts.join(' · ');
+  if (isCover && config.style !== 'off') {
+    // Standard Facebook Portrait Post ratio: 1080 x 1350 (4:5)
+    // Top 76% (1080x1026): 100% unobstructed product photo
+    // Bottom 24% (1080x324): dedicated sleek dark info bar (zero overlap on product!)
+    const W = 1080;
+    const H = 1350;
+    const photoH = 1026;
+    const footerY = photoH;
+    const footerH = H - photoH;
 
-    if (isCover) {
-      drawCoverInfoOverlay(
-        ctx,
-        canvas.width,
-        canvas.height,
-        title,
-        shopLabel,
-        linkWithLocation,
-        listedPrice,
-        conditionPercent,
-        dimensionsLabel,
-        publicSpecs ?? []
-      );
-    } else if (config.style === 'subtle-corner') {
-      drawSubtleCornerWatermark(
-        ctx,
-        canvas.width,
-        canvas.height,
-        shopLabel || linkWithLocation,
-        shopLabel ? linkWithLocation : '',
-        metaText,
-        config
-      );
-    } else if (config.style === 'diagonal-blend') {
-      const tileText =
-        customLabel || [shopLabel, provinceLabel || cleanLink].filter(Boolean).join(' · ');
-      const diagonalMeta = [metaText, provinceLabel].filter(Boolean).join(' · ');
-      drawDiagonalBlendWatermark(
-        ctx,
-        canvas.width,
-        canvas.height,
-        tileText,
-        diagonalMeta,
-        config
-      );
-    } else if (config.style === 'minimal-bar') {
-      drawMinimalBarWatermark(
-        ctx,
-        canvas.width,
-        canvas.height,
-        title,
-        shopLabel,
-        linkWithLocation,
-        metaText,
-        config
-      );
+    canvas.width = W;
+    canvas.height = H;
+
+    // 1. Dark sleek background
+    ctx.fillStyle = '#09090b';
+    ctx.fillRect(0, 0, W, H);
+
+    // 2. Subtle blurred ambient fill inside photo frame so any aspect ratio looks native
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, W, photoH);
+    ctx.clip();
+    const coverScale = Math.max(W / bitmap.width, photoH / bitmap.height);
+    const bgW = bitmap.width * coverScale;
+    const bgH = bitmap.height * coverScale;
+    ctx.filter = 'blur(28px) brightness(0.35)';
+    ctx.drawImage(bitmap, (W - bgW) / 2, (photoH - bgH) / 2, bgW, bgH);
+    ctx.filter = 'none';
+
+    // 3. Draw full product image with object-contain (0% cropped, 0% covered!)
+    const containScale = Math.min(W / bitmap.width, photoH / bitmap.height);
+    const drawW = bitmap.width * containScale;
+    const drawH = bitmap.height * containScale;
+    ctx.drawImage(bitmap, (W - drawW) / 2, (photoH - drawH) / 2, drawW, drawH);
+    ctx.restore();
+    bitmap.close();
+
+    // 4. Optional subtle semi-transparent condition badge at top-right (non-intrusive)
+    if (conditionPercent !== null) {
+      ctx.save();
+      const badgeText = `Độ mới ${conditionPercent}%`;
+      ctx.font = '700 24px sans-serif';
+      const bw = ctx.measureText(badgeText).width + 36;
+      const bh = 44;
+      const bx = W - bw - 24;
+      const by = 24;
+      ctx.fillStyle = 'rgba(9, 9, 11, 0.55)';
+      ctx.beginPath();
+      ctx.roundRect(bx, by, bw, bh, bh / 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(badgeText, bx + 18, by + bh / 2);
+      ctx.restore();
+    }
+
+    // 5. Dedicated bottom info panel (never touches the product photo)
+    ctx.fillStyle = '#09090b';
+    ctx.fillRect(0, footerY, W, footerH);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+    ctx.fillRect(0, footerY, W, 1.5);
+
+    const padX = 40;
+    let curY = footerY + 32;
+
+    // Title
+    ctx.fillStyle = '#FAFAFA';
+    ctx.font = '800 38px sans-serif';
+    ctx.textBaseline = 'top';
+    ctx.fillText(title.slice(0, 44), padX, curY);
+    curY += 54;
+
+    // Price Pill + Spec Chips on the same row
+    const priceText = formatVnd(listedPrice);
+    ctx.font = '800 32px sans-serif';
+    const pricePadX = 24;
+    const priceH = 54;
+    const priceW = ctx.measureText(priceText).width + pricePadX * 2;
+
+    ctx.fillStyle = '#FAFAFA';
+    ctx.beginPath();
+    ctx.roundRect(padX, curY, priceW, priceH, priceH / 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#09090B';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(priceText, padX + pricePadX, curY + priceH / 2);
+
+    // Up to 3 clean Vietnamese spec chips next to price
+    const chips = (publicSpecs ?? []).slice(0, 3);
+    let chipX = padX + priceW + 14;
+    const maxRight = W - padX;
+    ctx.font = '600 22px sans-serif';
+    for (const spec of chips) {
+      const label = `${spec.label}: ${spec.value}`.slice(0, 24);
+      const cw = ctx.measureText(label).width + 28;
+      if (chipX + cw > maxRight) break;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+      ctx.beginPath();
+      ctx.roundRect(chipX, curY + 7, cw, 40, 20);
+      ctx.fill();
+      ctx.fillStyle = '#E4E4E7';
+      ctx.fillText(label, chipX + 14, curY + 27);
+      chipX += cw + 10;
+    }
+
+    curY += priceH + 26;
+
+    // Footer shop name & link
+    const footerLine = [shopLabel, linkWithLocation].filter(Boolean).join('  ·  ');
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+    ctx.font = '600 23px sans-serif';
+    ctx.textBaseline = 'top';
+    ctx.fillText(footerLine.slice(0, 68), padX, curY);
+  } else {
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    ctx.drawImage(bitmap, 0, 0);
+    bitmap.close();
+
+    if (config.style !== 'off') {
+      const metaParts = [
+        config.showPriceInfo && listedPrice !== null ? formatVnd(listedPrice) : null,
+        config.showPriceInfo && conditionPercent !== null ? `Độ mới ${conditionPercent}%` : null,
+        config.showDimensions && dimensionsLabel?.trim() ? `KT ${dimensionsLabel.trim()}` : null,
+      ].filter(Boolean);
+      const metaText = metaParts.join(' · ');
+
+      if (config.style === 'subtle-corner') {
+        drawSubtleCornerWatermark(
+          ctx,
+          canvas.width,
+          canvas.height,
+          shopLabel || linkWithLocation,
+          shopLabel ? linkWithLocation : '',
+          metaText,
+          config
+        );
+      } else if (config.style === 'diagonal-blend') {
+        const tileText =
+          customLabel || [shopLabel, provinceLabel || cleanLink].filter(Boolean).join(' · ');
+        const diagonalMeta = [metaText, provinceLabel].filter(Boolean).join(' · ');
+        drawDiagonalBlendWatermark(
+          ctx,
+          canvas.width,
+          canvas.height,
+          tileText,
+          diagonalMeta,
+          config
+        );
+      } else if (config.style === 'minimal-bar') {
+        drawMinimalBarWatermark(
+          ctx,
+          canvas.width,
+          canvas.height,
+          title,
+          shopLabel,
+          linkWithLocation,
+          metaText,
+          config
+        );
+      }
     }
   }
 
