@@ -497,62 +497,36 @@ export async function downloadAutoCardImage({
   const linkWithLocation = [cleanLink, provinceLabel].filter(Boolean).join(' · ');
 
   if (isCover && config.style !== 'off') {
-    // Editorial Widescreen Product Banner (1600 x 900, 16:9) inspired by clean commercial ads:
-    // Right side: unobstructed product photo
-    // Left side: smooth warm-white (#F6F4F0) gradient fade with crisp dark-navy typography
+    // Editorial Widescreen Product Banner (1600 x 900, 16:9):
+    // - Full-bleed product photo across the ENTIRE background (shifted slightly right)
+    // - Smooth translucent warm-white left fade overlaid on top of the background photo
+    // - Crisp typography on top + real scannable QR code card at bottom-right
     const W = 1600;
     const H = 900;
     canvas.width = W;
     canvas.height = H;
 
-    // 1. Warm off-white base canvas
+    // 1. Draw product photo as FULL-BLEED background (cover, anchored toward the right)
+    const coverScale = Math.max(W / bitmap.width, H / bitmap.height);
+    const drawW = bitmap.width * coverScale;
+    const drawH = bitmap.height * coverScale;
+    // Shift slightly right so the main subject sits cleanly in the right ~55% while background spans full width
+    const drawX = (W - drawW) * 0.75 + (drawW <= W ? 120 : 0);
+    const drawY = (H - drawH) / 2;
+
     ctx.fillStyle = '#F6F4F0';
     ctx.fillRect(0, 0, W, H);
-
-    // 2. Draw product photo on the right side (~64% width) cleanly without obscuring key details
-    const photoAreaX = 560;
-    const photoAreaW = W - photoAreaX;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(photoAreaX, 0, photoAreaW, H);
-    ctx.clip();
-
-    // Soft blurred ambient fill in photo area
-    const coverScale = Math.max(photoAreaW / bitmap.width, H / bitmap.height);
-    const bgW = bitmap.width * coverScale;
-    const bgH = bitmap.height * coverScale;
-    ctx.filter = 'blur(24px) brightness(0.92)';
-    ctx.drawImage(
-      bitmap,
-      photoAreaX + (photoAreaW - bgW) / 2,
-      (H - bgH) / 2,
-      bgW,
-      bgH
-    );
-    ctx.filter = 'none';
-
-    // Crisp full product image centered in the right zone
-    const containScale = Math.min((photoAreaW - 40) / bitmap.width, (H - 40) / bitmap.height);
-    const drawW = bitmap.width * containScale;
-    const drawH = bitmap.height * containScale;
-    ctx.drawImage(
-      bitmap,
-      photoAreaX + (photoAreaW - drawW) / 2,
-      (H - drawH) / 2,
-      drawW,
-      drawH
-    );
-    ctx.restore();
+    ctx.drawImage(bitmap, drawX, drawY, drawW, drawH);
     bitmap.close();
 
-    // 3. Smooth horizontal warm-white gradient fade from left into the product photo
-    const fadeGrad = ctx.createLinearGradient(0, 0, 880, 0);
-    fadeGrad.addColorStop(0, '#F6F4F0');
-    fadeGrad.addColorStop(0.58, '#F6F4F0');
-    fadeGrad.addColorStop(0.76, 'rgba(246, 244, 240, 0.88)');
+    // 2. Smooth translucent warm-white gradient overlaid on top of the left side of the photo
+    const fadeGrad = ctx.createLinearGradient(0, 0, W * 0.72, 0);
+    fadeGrad.addColorStop(0, 'rgba(246, 244, 240, 0.96)');
+    fadeGrad.addColorStop(0.42, 'rgba(246, 244, 240, 0.92)');
+    fadeGrad.addColorStop(0.68, 'rgba(246, 244, 240, 0.55)');
     fadeGrad.addColorStop(1, 'rgba(246, 244, 240, 0)');
     ctx.fillStyle = fadeGrad;
-    ctx.fillRect(0, 0, 900, H);
+    ctx.fillRect(0, 0, W * 0.75, H);
 
     const padX = 64;
     let curY = 52;
@@ -695,28 +669,47 @@ export async function downloadAutoCardImage({
     ctx.textBaseline = 'bottom';
     ctx.fillText(linkWithLocation.slice(0, 56), padX, H - 36);
 
-    // 11. Bottom-right floating white shop pill
-    const badgeW = 250;
-    const badgeH = 68;
+    // 11. Bottom-right floating white QR card ("QUÉT MÃ ĐẶT HÀNG" + real scannable QR code)
+    const qrSize = 112;
+    const badgeW = 296;
+    const badgeH = 136;
     const badgeX = W - badgeW - 32;
     const badgeY = H - badgeH - 32;
     ctx.save();
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.16)';
-    ctx.shadowBlur = 18;
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.22)';
+    ctx.shadowBlur = 22;
     ctx.shadowOffsetY = 6;
     ctx.fillStyle = '#FFFFFF';
     ctx.beginPath();
-    ctx.roundRect(badgeX, badgeY, badgeW, badgeH, 16);
+    ctx.roundRect(badgeX, badgeY, badgeW, badgeH, 18);
     ctx.fill();
     ctx.restore();
 
     ctx.fillStyle = '#1B324B';
-    ctx.font = '800 18px sans-serif';
+    ctx.font = '800 20px sans-serif';
     ctx.textBaseline = 'top';
-    ctx.fillText('XEM KỆ HÀNG', badgeX + 20, badgeY + 14);
+    ctx.fillText('QUÉT MÃ', badgeX + 20, badgeY + 34);
+    ctx.fillText('XEM SHOP', badgeX + 20, badgeY + 62);
     ctx.fillStyle = '#64748B';
-    ctx.font = '600 15px sans-serif';
-    ctx.fillText(cleanLink.slice(0, 26), badgeX + 20, badgeY + 40);
+    ctx.font = '600 13px sans-serif';
+    ctx.fillText(cleanLink.slice(0, 20), badgeX + 20, badgeY + 94);
+
+    // Fetch and draw real scannable QR code inside the right half of the white card
+    const qrTargetUrl = `https://${cleanLink}`;
+    const qrApiUrl = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=4&data=${encodeURIComponent(qrTargetUrl)}`;
+    try {
+      const qrRes = await fetch(qrApiUrl);
+      if (qrRes.ok) {
+        const qrBmp = await createImageBitmap(await qrRes.blob());
+        ctx.drawImage(qrBmp, badgeX + badgeW - qrSize - 12, badgeY + 12, qrSize, qrSize);
+        qrBmp.close();
+      }
+    } catch {
+      // Fallback subtle border if offline
+      ctx.strokeStyle = '#CBD5E1';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(badgeX + badgeW - qrSize - 12, badgeY + 12, qrSize, qrSize);
+    }
   } else {
     canvas.width = bitmap.width;
     canvas.height = bitmap.height;
