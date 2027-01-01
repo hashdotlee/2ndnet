@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { Check, ExternalLink, Layers, Plus, Search, Share2 } from 'lucide-react';
+import { Check, ExternalLink, Layers, Plus, Scale, Search, Share2 } from 'lucide-react';
 import { APP_CONFIG } from '@/config/app.config';
 import type { PlanId } from '@/config/plans.config';
 import {
@@ -21,6 +21,7 @@ import {
 import { groupProductsIntoBatches } from '@/lib/product-batches';
 import { useQueueRealtime } from '@/hooks/useQueueRealtime';
 import { QueueNotificationToast } from '@/components/features/camera/QueueNotificationToast';
+import { BatchPriceBalancerModal } from './BatchPriceBalancerModal';
 
 const DynamicProductEditor = dynamic(
   () =>
@@ -36,6 +37,7 @@ export interface HomeProductCard {
   category_slug?: string | null;
   listed_price: number | null;
   suggested_price_min?: number | null;
+  suggested_price_max?: number | null;
   condition_percent: number | null;
   queue_status: 'queued' | 'processing' | 'ready' | 'failed';
   sale_status: 'draft' | 'available' | 'reserved' | 'sold';
@@ -96,6 +98,7 @@ export function SellerHomeFeed({
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [selectedBatch, setSelectedBatch] = useState<string>('all');
+  const [balancerOpen, setBalancerOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(initialEditId);
   const [copiedShop, setCopiedShop] = useState(false);
 
@@ -289,6 +292,14 @@ export function SellerHomeFeed({
                       </button>
                     );
                   })}
+                  <button
+                    type="button"
+                    onClick={() => setBalancerOpen(true)}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-3 py-1 text-[12px] font-semibold text-emerald-300 transition-colors hover:bg-emerald-500/25 active:scale-95"
+                  >
+                    <Scale className="h-3.5 w-3.5" />
+                    <span>Cân bằng giá</span>
+                  </button>
                 </div>
               )}
             </div>
@@ -360,6 +371,22 @@ export function SellerHomeFeed({
           }}
           onDeleted={(deletedId) => {
             setProducts((prev) => prev.filter((p) => p.id !== deletedId));
+          }}
+        />
+
+        <BatchPriceBalancerModal
+          open={balancerOpen}
+          batches={batches}
+          initialBatchId={activeBatch?.id ?? null}
+          products={products}
+          onClose={() => setBalancerOpen(false)}
+          onApplied={(updates) => {
+            const priceMap = new Map(updates.map((u) => [u.id, u.listed_price]));
+            setProducts((prev) =>
+              prev.map((p) =>
+                priceMap.has(p.id) ? { ...p, listed_price: priceMap.get(p.id) ?? p.listed_price } : p
+              )
+            );
           }}
         />
 
