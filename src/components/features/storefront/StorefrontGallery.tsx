@@ -3,13 +3,17 @@
 import { useCallback, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { Check, Layers, MessageCircle, Search, Send, Share2 } from 'lucide-react';
+import { Check, Folder, LayoutGrid, MessageCircle, Search, Send, Share2 } from 'lucide-react';
 import { APP_CONFIG } from '@/config/app.config';
 import { InfoTrigger, LegalComplianceInfo, PullToRefresh } from '@/components/ui';
 import { ProductGridCard } from '@/components/ui/ProductGridCard';
 import { ShopThemeBackdrop } from '@/components/ui/ShopThemeBackdrop';
 import { formatVnd } from '@/lib/links';
-import { groupProductsIntoBatches } from '@/lib/product-batches';
+import { groupBatchesByMonth, groupProductsIntoBatches } from '@/lib/product-batches';
+import {
+  ActiveBatchBanner,
+  BatchFolderGrid,
+} from '@/components/features/shared/BatchFolderGrid';
 import type { AttributeDefinition } from '@/schemas/category.schema';
 import type { PublicProduct, PublicSeller } from './ShortsReelsFeed';
 
@@ -37,7 +41,8 @@ export function StorefrontGallery({
 }: StorefrontGalleryProps) {
   const [query, setQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
-  const [selectedBatch, setSelectedBatch] = useState<string>('all');
+  const [viewMode, setViewMode] = useState<'grid' | 'folders'>('grid');
+  const [selectedBatchId, setSelectedBatchId] = useState<string | null>(null);
   const [onlyAvailable, setOnlyAvailable] = useState(true);
   const [reelsProductId, setReelsProductId] = useState<string | null>(initialItemId);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -64,31 +69,33 @@ export function StorefrontGallery({
     return Array.from(slugs);
   }, [products]);
 
-  const batches = useMemo(() => {
-    const scope = onlyAvailable
-      ? products.filter((p) => p.sale_status === 'available')
-      : products;
-    return groupProductsIntoBatches(scope);
-  }, [products, onlyAvailable]);
-
-  const activeBatch = useMemo(
-    () => (selectedBatch === 'all' ? null : batches.find((b) => b.id === selectedBatch) ?? null),
-    [batches, selectedBatch]
-  );
-
-  const filtered = useMemo(() => {
+  const scopedProducts = useMemo(() => {
     const q = query.trim().toLowerCase();
     return products.filter((item) => {
       if (onlyAvailable && item.sale_status !== 'available') return false;
       if (selectedCategory !== 'all' && item.category_slug !== selectedCategory) return false;
-      if (activeBatch && !activeBatch.itemIds.has(item.id)) return false;
       if (!q) return true;
       return (
         (item.title ?? '').toLowerCase().includes(q) ||
         (item.brand ?? '').toLowerCase().includes(q)
       );
     });
-  }, [products, query, selectedCategory, activeBatch, onlyAvailable]);
+  }, [products, query, selectedCategory, onlyAvailable]);
+
+  const batches = useMemo(() => groupProductsIntoBatches(scopedProducts), [scopedProducts]);
+  const monthGroups = useMemo(() => groupBatchesByMonth(batches), [batches]);
+
+  const activeBatch = useMemo(
+    () => (selectedBatchId ? batches.find((b) => b.id === selectedBatchId) ?? null : null),
+    [batches, selectedBatchId]
+  );
+
+  const filtered = useMemo(() => {
+    if (viewMode === 'folders' && activeBatch) {
+      return scopedProducts.filter((item) => activeBatch.itemIds.has(item.id));
+    }
+    return scopedProducts;
+  }, [scopedProducts, viewMode, activeBatch]);
 
   const themeStyle =
     seller.is_pro && seller.accent_color
@@ -190,6 +197,31 @@ export function StorefrontGallery({
               >
                 Còn hàng
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setViewMode((m) => (m === 'grid' ? 'folders' : 'grid'));
+                  setSelectedBatchId(null);
+                }}
+                aria-label={viewMode === 'folders' ? 'Xem dạng lưới' : 'Xem theo lô hàng'}
+                className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-[12px] px-3 text-[12px] font-semibold transition-colors ${
+                  viewMode === 'folders'
+                    ? 'bg-white text-black'
+                    : 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-white'
+                }`}
+              >
+                {viewMode === 'folders' ? (
+                  <>
+                    <LayoutGrid className="h-3.5 w-3.5" />
+                    <span>Tất cả</span>
+                  </>
+                ) : (
+                  <>
+                    <Folder className="h-3.5 w-3.5" />
+                    <span>Theo lô</span>
+                  </>
+                )}
+              </button>
             </div>
 
             {categories.length > 1 && (
@@ -221,72 +253,48 @@ export function StorefrontGallery({
                 ))}
               </div>
             )}
-
-            {batches.length > 0 && (
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-                <span className="inline-flex shrink-0 items-center gap-1 pr-1 text-[11px] font-medium text-[var(--text-muted)]">
-                  <Layers className="h-3.5 w-3.5" />
-                  Lô hàng
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setSelectedBatch('all')}
-                  className={`shrink-0 rounded-full px-3 py-1 text-[12px] font-semibold transition-colors ${
-                    !activeBatch
-                      ? 'bg-white text-black'
-                      : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-white'
-                  }`}
-                >
-                  Tất cả lô
-                </button>
-                {batches.map((batch) => {
-                  const active = activeBatch?.id === batch.id;
-                  return (
-                    <button
-                      key={batch.id}
-                      type="button"
-                      onClick={() => setSelectedBatch(batch.id)}
-                      className={`shrink-0 rounded-full px-3 py-1 text-[12px] font-semibold transition-colors ${
-                        active
-                          ? 'bg-white text-black'
-                          : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-white'
-                      }`}
-                    >
-                      {batch.label} ({batch.count})
-                    </button>
-                  );
-                })}
-              </div>
-            )}
           </header>
 
           <main className="flex-1 p-3">
-            {filtered.length === 0 ? (
+            {viewMode === 'folders' && !activeBatch ? (
+              <BatchFolderGrid
+                monthGroups={monthGroups}
+                onSelectBatch={(batchId) => setSelectedBatchId(batchId)}
+              />
+            ) : filtered.length === 0 ? (
               <div className="flex min-h-[45dvh] items-center justify-center text-[14px] text-[var(--text-secondary)]">
                 Không tìm thấy sản phẩm phù hợp
               </div>
             ) : (
-              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 md:gap-3.5">
-                {filtered.map((item) => {
-                  const priceText = item.listed_price
-                    ? formatVnd(item.listed_price)
-                    : item.suggested_price_min
-                      ? `~${formatVnd(item.suggested_price_min)}`
-                      : 'Liên hệ';
-                  return (
-                    <ProductGridCard
-                      key={item.id}
-                      id={item.id}
-                      title={item.title}
-                      priceText={priceText}
-                      conditionPercent={item.condition_percent}
-                      status={item.sale_status}
-                      images={item.images}
-                      onSelect={handleSelectReels}
-                    />
-                  );
-                })}
-              </div>
+              <>
+                {viewMode === 'folders' && activeBatch && (
+                  <ActiveBatchBanner
+                    batch={activeBatch}
+                    onBack={() => setSelectedBatchId(null)}
+                  />
+                )}
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 md:gap-3.5">
+                  {filtered.map((item) => {
+                    const priceText = item.listed_price
+                      ? formatVnd(item.listed_price)
+                      : item.suggested_price_min
+                        ? `~${formatVnd(item.suggested_price_min)}`
+                        : 'Liên hệ';
+                    return (
+                      <ProductGridCard
+                        key={item.id}
+                        id={item.id}
+                        title={item.title}
+                        priceText={priceText}
+                        conditionPercent={item.condition_percent}
+                        status={item.sale_status}
+                        images={item.images}
+                        onSelect={handleSelectReels}
+                      />
+                    );
+                  })}
+                </div>
+              </>
             )}
           </main>
 

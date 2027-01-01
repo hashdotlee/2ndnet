@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { Check, ExternalLink, Layers, Plus, Scale, Search, Share2 } from 'lucide-react';
+import { Check, ExternalLink, Folder, LayoutGrid, Plus, Search, Share2 } from 'lucide-react';
 import { APP_CONFIG } from '@/config/app.config';
 import type { PlanId } from '@/config/plans.config';
 import {
@@ -18,10 +18,13 @@ import {
   evictCachedProductDetail,
   prefetchProductDetail,
 } from '@/lib/client-product-cache';
-import { groupProductsIntoBatches } from '@/lib/product-batches';
+import { groupBatchesByMonth, groupProductsIntoBatches } from '@/lib/product-batches';
 import { useQueueRealtime } from '@/hooks/useQueueRealtime';
 import { QueueNotificationToast } from '@/components/features/camera/QueueNotificationToast';
-import { BatchPriceBalancerModal } from './BatchPriceBalancerModal';
+import {
+  ActiveBatchBanner,
+  BatchFolderGrid,
+} from '@/components/features/shared/BatchFolderGrid';
 
 const DynamicProductEditor = dynamic(
   () =>
@@ -97,8 +100,8 @@ export function SellerHomeFeed({
   const [products, setProducts] = useState<HomeProductCard[]>(initialProducts);
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
-  const [selectedBatch, setSelectedBatch] = useState<string>('all');
-  const [balancerOpen, setBalancerOpen] = useState(false);
+  const [viewMode, setViewMode] = useState<'grid' | 'folders'>('grid');
+  const [selectedBatchId, setSelectedBatchId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(initialEditId);
   const [copiedShop, setCopiedShop] = useState(false);
 
@@ -137,31 +140,32 @@ export function SellerHomeFeed({
     setSelectedId(id);
   }, []);
 
-  const batches = useMemo(() => {
-    const scope =
-      statusFilter === 'all'
-        ? products
-        : products.filter((item) => item.sale_status === statusFilter);
-    return groupProductsIntoBatches(scope);
-  }, [products, statusFilter]);
-
-  const activeBatch = useMemo(
-    () => (selectedBatch === 'all' ? null : batches.find((b) => b.id === selectedBatch) ?? null),
-    [batches, selectedBatch]
-  );
-
-  const filteredProducts = useMemo(() => {
+  const scopedProducts = useMemo(() => {
     const q = query.trim().toLowerCase();
     return products.filter((item) => {
       if (statusFilter !== 'all' && item.sale_status !== statusFilter) return false;
-      if (activeBatch && !activeBatch.itemIds.has(item.id)) return false;
       if (!q) return true;
       return (
         (item.title ?? '').toLowerCase().includes(q) ||
         (item.category_slug ?? '').toLowerCase().includes(q)
       );
     });
-  }, [products, query, statusFilter, activeBatch]);
+  }, [products, query, statusFilter]);
+
+  const batches = useMemo(() => groupProductsIntoBatches(scopedProducts), [scopedProducts]);
+  const monthGroups = useMemo(() => groupBatchesByMonth(batches), [batches]);
+
+  const activeBatch = useMemo(
+    () => (selectedBatchId ? batches.find((b) => b.id === selectedBatchId) ?? null : null),
+    [batches, selectedBatchId]
+  );
+
+  const filteredProducts = useMemo(() => {
+    if (viewMode === 'folders' && activeBatch) {
+      return scopedProducts.filter((item) => activeBatch.itemIds.has(item.id));
+    }
+    return scopedProducts;
+  }, [scopedProducts, viewMode, activeBatch]);
 
   async function handleShareShop() {
     if (!username) return;
@@ -227,15 +231,42 @@ export function SellerHomeFeed({
 
           {products.length > 0 && (
             <div className="space-y-2">
-              <div className="relative">
-                <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
-                <input
-                  type="search"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Tìm nhanh món đồ trên kệ..."
-                  className="h-10 w-full rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] pr-3 pl-9 text-[14px] text-white placeholder:text-[var(--text-muted)] focus:border-white/25 focus:outline-none"
-                />
+              <div className="flex items-center gap-2">
+                <div className="relative flex-1">
+                  <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
+                  <input
+                    type="search"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Tìm nhanh món đồ trên kệ..."
+                    className="h-10 w-full rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] pr-3 pl-9 text-[14px] text-white placeholder:text-[var(--text-muted)] focus:border-white/25 focus:outline-none"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setViewMode((m) => (m === 'grid' ? 'folders' : 'grid'));
+                    setSelectedBatchId(null);
+                  }}
+                  aria-label={viewMode === 'folders' ? 'Xem dạng lưới' : 'Xem theo lô hàng'}
+                  className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-[12px] px-3 text-[12px] font-semibold transition-colors ${
+                    viewMode === 'folders'
+                      ? 'bg-white text-black'
+                      : 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-white'
+                  }`}
+                >
+                  {viewMode === 'folders' ? (
+                    <>
+                      <LayoutGrid className="h-3.5 w-3.5" />
+                      <span>Tất cả</span>
+                    </>
+                  ) : (
+                    <>
+                      <Folder className="h-3.5 w-3.5" />
+                      <span>Theo lô</span>
+                    </>
+                  )}
+                </button>
               </div>
 
               <div className="flex gap-1.5 overflow-x-auto pb-0.5">
@@ -257,51 +288,6 @@ export function SellerHomeFeed({
                   );
                 })}
               </div>
-
-              {batches.length > 0 && (
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-                  <span className="inline-flex shrink-0 items-center gap-1 pr-1 text-[11px] font-medium text-[var(--text-muted)]">
-                    <Layers className="h-3.5 w-3.5" />
-                    Lô hàng
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedBatch('all')}
-                    className={`shrink-0 rounded-full px-3 py-1 text-[12px] font-semibold transition-colors ${
-                      !activeBatch
-                        ? 'bg-white text-black'
-                        : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-white'
-                    }`}
-                  >
-                    Tất cả lô
-                  </button>
-                  {batches.map((batch) => {
-                    const active = activeBatch?.id === batch.id;
-                    return (
-                      <button
-                        key={batch.id}
-                        type="button"
-                        onClick={() => setSelectedBatch(batch.id)}
-                        className={`shrink-0 rounded-full px-3 py-1 text-[12px] font-semibold transition-colors ${
-                          active
-                            ? 'bg-white text-black'
-                            : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-white'
-                        }`}
-                      >
-                        {batch.label} ({batch.count})
-                      </button>
-                    );
-                  })}
-                  <button
-                    type="button"
-                    onClick={() => setBalancerOpen(true)}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-3 py-1 text-[12px] font-semibold text-emerald-300 transition-colors hover:bg-emerald-500/25 active:scale-95"
-                  >
-                    <Scale className="h-3.5 w-3.5" />
-                    <span>Cân bằng giá</span>
-                  </button>
-                </div>
-              )}
             </div>
           )}
         </header>
@@ -323,27 +309,40 @@ export function SellerHomeFeed({
                 </p>
               </div>
             </div>
+          ) : viewMode === 'folders' && !activeBatch ? (
+            <BatchFolderGrid
+              monthGroups={monthGroups}
+              onSelectBatch={(batchId) => setSelectedBatchId(batchId)}
+            />
           ) : filteredProducts.length === 0 ? (
             <div className="flex min-h-[40dvh] items-center justify-center text-[14px] text-[var(--text-secondary)]">
               Không tìm thấy món đồ phù hợp
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 md:gap-3.5">
-              {filteredProducts.map((item) => (
-                <ProductGridCard
-                  key={item.id}
-                  id={item.id}
-                  title={item.title}
-                  fallbackTitle="Đang phân tích..."
-                  priceText={formatCardPrice(item)}
-                  conditionPercent={item.condition_percent}
-                  status={resolveCardStatus(item)}
-                  images={item.images}
-                  onSelect={handleSelectCard}
-                  onPrefetch={prefetchProductDetail}
+            <>
+              {viewMode === 'folders' && activeBatch && (
+                <ActiveBatchBanner
+                  batch={activeBatch}
+                  onBack={() => setSelectedBatchId(null)}
                 />
-              ))}
-            </div>
+              )}
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 md:gap-3.5">
+                {filteredProducts.map((item) => (
+                  <ProductGridCard
+                    key={item.id}
+                    id={item.id}
+                    title={item.title}
+                    fallbackTitle="Đang phân tích..."
+                    priceText={formatCardPrice(item)}
+                    conditionPercent={item.condition_percent}
+                    status={resolveCardStatus(item)}
+                    images={item.images}
+                    onSelect={handleSelectCard}
+                    onPrefetch={prefetchProductDetail}
+                  />
+                ))}
+              </div>
+            </>
           )}
         </section>
 
@@ -371,22 +370,6 @@ export function SellerHomeFeed({
           }}
           onDeleted={(deletedId) => {
             setProducts((prev) => prev.filter((p) => p.id !== deletedId));
-          }}
-        />
-
-        <BatchPriceBalancerModal
-          open={balancerOpen}
-          batches={batches}
-          initialBatchId={activeBatch?.id ?? null}
-          products={products}
-          onClose={() => setBalancerOpen(false)}
-          onApplied={(updates) => {
-            const priceMap = new Map(updates.map((u) => [u.id, u.listed_price]));
-            setProducts((prev) =>
-              prev.map((p) =>
-                priceMap.has(p.id) ? { ...p, listed_price: priceMap.get(p.id) ?? p.listed_price } : p
-              )
-            );
           }}
         />
 

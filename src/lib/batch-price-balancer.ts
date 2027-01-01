@@ -1,34 +1,3 @@
-export type PricingStrategyId = 'fast_turn' | 'balanced' | 'max_profit';
-
-export interface PricingStrategyPreset {
-  id: PricingStrategyId;
-  label: string;
-  description: string;
-  /** Target discount below market reference price (e.g., 0.20 = 20% cheaper than market). */
-  marketDiscount: number;
-}
-
-export const PRICING_STRATEGIES: PricingStrategyPreset[] = [
-  {
-    id: 'fast_turn',
-    label: 'Siêu rẻ (-30%)',
-    description: 'Xả hàng cực nhanh, rẻ hơn ~30% thị trường',
-    marketDiscount: 0.3,
-  },
-  {
-    id: 'balanced',
-    label: 'Tối ưu (-20%)',
-    description: 'Lợi nhuận cao nhưng vẫn rất rẻ so với thị trường',
-    marketDiscount: 0.2,
-  },
-  {
-    id: 'max_profit',
-    label: 'Lãi cao (-12%)',
-    description: 'Tối đa biên lợi nhuận, vẫn thấp hơn giá thị trường',
-    marketDiscount: 0.12,
-  },
-];
-
 export interface BalanceableItem {
   id: string;
   title: string | null;
@@ -53,14 +22,17 @@ export interface BalancedItemResult {
 
 export interface BatchBalanceSummary {
   batchCostVnd: number;
+  desiredMarginPercent: number;
   totalMarketValueVnd: number;
   totalSuggestedRevenueVnd: number;
   totalProfitVnd: number;
-  roiPercent: number;
+  actualMarginPercent: number;
   avgDiscountVsMarketPercent: number;
-  isBelowCost: boolean;
+  exceedsMarket: boolean;
   items: BalancedItemResult[];
 }
+
+export const MARGIN_PRESETS = [20, 35, 50, 80] as const;
 
 /**
  * Rounds a VND price to a clean, buyer-friendly number.
@@ -92,38 +64,32 @@ function estimateRawMarketPrice(item: BalanceableItem): number | null {
 }
 
 /**
- * Automatically balances selling prices for every item in a batch:
- * - Uses each item's AI market price reference (or fallback estimate) weighted by condition.
- * - Prices each item right at the competitive sweet spot below market (maximizing profit
- *   while remaining noticeably cheaper than market).
- * - Allocates the batch purchase cost proportionally by market value so per-item profit is clear.
+ * Balances selling prices for items in selected batches based on:
+ * 1. Total batch purchase cost (`batchCostVnd`)
+ * 2. Each item's market reference price (weighted proportionally)
+ * 3. Desired profit margin (`desiredMarginPercent`, e.g., 35 = +35% over batch cost)
  */
 export function calculateBatchPriceBalance(
   items: BalanceableItem[],
   batchCostVnd: number,
-  strategyId: PricingStrategyId = 'balanced'
+  desiredMarginPercent: number
 ): BatchBalanceSummary {
   const safeCost = Math.max(0, Math.round(batchCostVnd));
+  const safeMargin = Math.max(0, Math.min(500, Math.round(desiredMarginPercent)));
+
   if (items.length === 0) {
     return {
       batchCostVnd: safeCost,
+      desiredMarginPercent: safeMargin,
       totalMarketValueVnd: 0,
       totalSuggestedRevenueVnd: 0,
       totalProfitVnd: -safeCost,
-      roiPercent: 0,
+      actualMarginPercent: 0,
       avgDiscountVsMarketPercent: 0,
-      isBelowCost: safeCost > 0,
+      exceedsMarket: false,
       items: [],
     };
   }
-
-  const preset =
-    PRICING_STRATEGIES.find((s) => s.id === strategyId) ?? {
-      id: 'balanced' as const,
-      label: 'Tối ưu (-20%)',
-      description: 'Lợi nhuận cao nhưng vẫn rất rẻ so với thị trường',
-      marketDiscount: 0.2,
-    };
 
   const rawPrices = items.map((item) => estimateRawMarketPrice(item));
   const knownPrices = rawPrices.filter((p): p is number => p !== null && p > 0);
@@ -131,10 +97,9 @@ export function calculateBatchPriceBalance(
     knownPrices.length > 0
       ? Math.round(knownPrices.reduce((acc, v) => acc + v, 0) / knownPrices.length)
       : safeCost > 0
-        ? Math.round((safeCost / items.length) * 1.6)
+        ? Math.round((safeCost / items.length) * (1 + safeMargin / 100))
         : 100_000;
 
-  // Resolve market price for every item (using condition-weighted fallback if missing)
   const resolvedItems = items.map((item, idx) => {
     const raw = rawPrices[idx] ?? null;
     if (raw !== null && raw > 0) {
@@ -147,18 +112,17 @@ export function calculateBatchPriceBalance(
 
   const totalMarketValueVnd = resolvedItems.reduce((acc, r) => acc + r.marketPriceVnd, 0);
 
-  // Target price = market * (1 - discount), adjusted slightly by condition if very worn
-  const targetMultiplier = 1 - preset.marketDiscount;
-  const results: BalancedItemResult[] = resolvedItems.map(({ item, marketPriceVnd, hasRef }) => {
-    const cond = item.condition_percent ?? 90;
-    // Slight extra discount (up to 5%) for lower condition (<80%), tiny boost (up to 2%) for like-new (>=95%)
-    const condNudge = cond >= 95 ? 0.02 : cond < 80 ? -0.05 : 0;
-    const effectiveMultiplier = Math.max(0.55, Math.min(0.92, targetMultiplier + condNudge));
-    const suggestedPriceVnd = roundNiceVnd(marketPriceVnd * effectiveMultiplier);
+  // Target revenue = batchCost * (1 + desiredMargin%), or 80% of market if batchCost is not entered yet
+  const targetRevenue =
+    safeCost > 0
+      ? Math.round(safeCost * (1 + safeMargin / 100))
+      : Math.round(totalMarketValueVnd * 0.8);
 
+  const results: BalancedItemResult[] = resolvedItems.map(({ item, marketPriceVnd, hasRef }) => {
     const weight =
       totalMarketValueVnd > 0 ? marketPriceVnd / totalMarketValueVnd : 1 / items.length;
     const allocatedCostVnd = Math.round(safeCost * weight);
+    const suggestedPriceVnd = roundNiceVnd(targetRevenue * weight);
     const profitVnd = suggestedPriceVnd - allocatedCostVnd;
     const discountVsMarketPercent =
       marketPriceVnd > 0
@@ -180,7 +144,7 @@ export function calculateBatchPriceBalance(
 
   const totalSuggestedRevenueVnd = results.reduce((acc, r) => acc + r.suggestedPriceVnd, 0);
   const totalProfitVnd = totalSuggestedRevenueVnd - safeCost;
-  const roiPercent = safeCost > 0 ? Math.round((totalProfitVnd / safeCost) * 100) : 0;
+  const actualMarginPercent = safeCost > 0 ? Math.round((totalProfitVnd / safeCost) * 100) : 0;
   const avgDiscountVsMarketPercent =
     totalMarketValueVnd > 0
       ? Math.round(((totalMarketValueVnd - totalSuggestedRevenueVnd) / totalMarketValueVnd) * 100)
@@ -188,12 +152,13 @@ export function calculateBatchPriceBalance(
 
   return {
     batchCostVnd: safeCost,
+    desiredMarginPercent: safeMargin,
     totalMarketValueVnd,
     totalSuggestedRevenueVnd,
     totalProfitVnd,
-    roiPercent,
+    actualMarginPercent,
     avgDiscountVsMarketPercent,
-    isBelowCost: safeCost > 0 && totalSuggestedRevenueVnd < safeCost,
+    exceedsMarket: totalMarketValueVnd > 0 && totalSuggestedRevenueVnd > totalMarketValueVnd,
     items: results,
   };
 }

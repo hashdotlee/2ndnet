@@ -24,6 +24,10 @@ import { DailyRevenueChart } from './DailyRevenueChart';
 import { ShopSettingsCard } from './ShopSettingsCard';
 import { WatermarkSettingsSection } from '@/components/features/settings/WatermarkSettingsSection';
 import { PostingStrategySettingsSection } from '@/components/features/settings/PostingStrategySettingsSection';
+import {
+  BatchPriceBalancerSettingsSection,
+  type BalancerProductRow,
+} from '@/components/features/settings/BatchPriceBalancerSettingsSection';
 
 interface FinanceDashboardProps {
   displayName: string;
@@ -35,7 +39,7 @@ interface FinanceDashboardProps {
   summary: FinanceSummary;
   dailySeries: DailyRevenuePoint[];
   nextDayForecastVnd: number;
-  rows: FinanceProductRow[];
+  rows: Array<FinanceProductRow & Partial<BalancerProductRow>>;
 }
 
 /**
@@ -201,6 +205,7 @@ export function FinanceDashboard({
           {/* Compact Presets */}
           <WatermarkSettingsSection username={username} />
           <PostingStrategySettingsSection />
+          <BatchPriceBalancerSettingsSection products={rows as BalancerProductRow[]} />
 
           {/* Shop Profile Settings */}
           <ShopSettingsCard

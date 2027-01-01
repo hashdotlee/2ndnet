@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { AppViewport } from '@/components/ui';
 import { APP_CONFIG } from '@/config/app.config';
@@ -9,6 +10,14 @@ import {
   type FinanceProductRow,
 } from '@/services/finance';
 import { FinanceDashboard } from '@/components/features/dashboard/FinanceDashboard';
+
+export const metadata: Metadata = {
+  title: 'Bảng điều khiển',
+  robots: {
+    index: false,
+    follow: false,
+  },
+};
 
 export default async function DashboardPage() {
   const supabase = await createSupabaseServerClient();
@@ -26,7 +35,9 @@ export default async function DashboardPage() {
       .single(),
     supabase
       .from('products')
-      .select('id, title, category_slug, sale_status, listed_price, sold_price, quantity, sold_at')
+      .select(
+        'id, title, category_slug, sale_status, listed_price, suggested_price_min, suggested_price_max, condition_percent, sold_price, quantity, sold_at, created_at'
+      )
       .eq('seller_id', user.id)
       .order('created_at', { ascending: false }),
     getEffectiveUserPlan(supabase, user.id),
