@@ -32,6 +32,7 @@ export interface PublicProduct {
   ai_caption: string | null;
   images: SlideshowImage[];
   attributes: Record<string, string | number | string[]>;
+  created_at?: string | null;
 }
 
 export interface PublicSeller {

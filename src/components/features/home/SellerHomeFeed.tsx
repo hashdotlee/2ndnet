@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { Check, ExternalLink, Plus, Search, Share2 } from 'lucide-react';
+import { Check, ExternalLink, Layers, Plus, Search, Share2 } from 'lucide-react';
 import { APP_CONFIG } from '@/config/app.config';
 import type { PlanId } from '@/config/plans.config';
 import {
@@ -18,6 +18,7 @@ import {
   evictCachedProductDetail,
   prefetchProductDetail,
 } from '@/lib/client-product-cache';
+import { groupProductsIntoBatches } from '@/lib/product-batches';
 import { useQueueRealtime } from '@/hooks/useQueueRealtime';
 import { QueueNotificationToast } from '@/components/features/camera/QueueNotificationToast';
 
@@ -94,6 +95,7 @@ export function SellerHomeFeed({
   const [products, setProducts] = useState<HomeProductCard[]>(initialProducts);
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [selectedBatch, setSelectedBatch] = useState<string>('all');
   const [selectedId, setSelectedId] = useState<string | null>(initialEditId);
   const [copiedShop, setCopiedShop] = useState(false);
 
@@ -132,17 +134,31 @@ export function SellerHomeFeed({
     setSelectedId(id);
   }, []);
 
+  const batches = useMemo(() => {
+    const scope =
+      statusFilter === 'all'
+        ? products
+        : products.filter((item) => item.sale_status === statusFilter);
+    return groupProductsIntoBatches(scope);
+  }, [products, statusFilter]);
+
+  const activeBatch = useMemo(
+    () => (selectedBatch === 'all' ? null : batches.find((b) => b.id === selectedBatch) ?? null),
+    [batches, selectedBatch]
+  );
+
   const filteredProducts = useMemo(() => {
     const q = query.trim().toLowerCase();
     return products.filter((item) => {
       if (statusFilter !== 'all' && item.sale_status !== statusFilter) return false;
+      if (activeBatch && !activeBatch.itemIds.has(item.id)) return false;
       if (!q) return true;
       return (
         (item.title ?? '').toLowerCase().includes(q) ||
         (item.category_slug ?? '').toLowerCase().includes(q)
       );
     });
-  }, [products, query, statusFilter]);
+  }, [products, query, statusFilter, activeBatch]);
 
   async function handleShareShop() {
     if (!username) return;
@@ -238,6 +254,43 @@ export function SellerHomeFeed({
                   );
                 })}
               </div>
+
+              {batches.length > 0 && (
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                  <span className="inline-flex shrink-0 items-center gap-1 pr-1 text-[11px] font-medium text-[var(--text-muted)]">
+                    <Layers className="h-3.5 w-3.5" />
+                    Lô hàng
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedBatch('all')}
+                    className={`shrink-0 rounded-full px-3 py-1 text-[12px] font-semibold transition-colors ${
+                      !activeBatch
+                        ? 'bg-white text-black'
+                        : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-white'
+                    }`}
+                  >
+                    Tất cả lô
+                  </button>
+                  {batches.map((batch) => {
+                    const active = activeBatch?.id === batch.id;
+                    return (
+                      <button
+                        key={batch.id}
+                        type="button"
+                        onClick={() => setSelectedBatch(batch.id)}
+                        className={`shrink-0 rounded-full px-3 py-1 text-[12px] font-semibold transition-colors ${
+                          active
+                            ? 'bg-white text-black'
+                            : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-white'
+                        }`}
+                      >
+                        {batch.label} ({batch.count})
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
         </header>

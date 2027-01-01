@@ -3,12 +3,13 @@
 import { useCallback, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { Check, MessageCircle, Search, Send, Share2 } from 'lucide-react';
+import { Check, Layers, MessageCircle, Search, Send, Share2 } from 'lucide-react';
 import { APP_CONFIG } from '@/config/app.config';
 import { InfoTrigger, LegalComplianceInfo, PullToRefresh } from '@/components/ui';
 import { ProductGridCard } from '@/components/ui/ProductGridCard';
 import { ShopThemeBackdrop } from '@/components/ui/ShopThemeBackdrop';
 import { formatVnd } from '@/lib/links';
+import { groupProductsIntoBatches } from '@/lib/product-batches';
 import type { AttributeDefinition } from '@/schemas/category.schema';
 import type { PublicProduct, PublicSeller } from './ShortsReelsFeed';
 
@@ -36,6 +37,7 @@ export function StorefrontGallery({
 }: StorefrontGalleryProps) {
   const [query, setQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [selectedBatch, setSelectedBatch] = useState<string>('all');
   const [onlyAvailable, setOnlyAvailable] = useState(true);
   const [reelsProductId, setReelsProductId] = useState<string | null>(initialItemId);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -62,18 +64,31 @@ export function StorefrontGallery({
     return Array.from(slugs);
   }, [products]);
 
+  const batches = useMemo(() => {
+    const scope = onlyAvailable
+      ? products.filter((p) => p.sale_status === 'available')
+      : products;
+    return groupProductsIntoBatches(scope);
+  }, [products, onlyAvailable]);
+
+  const activeBatch = useMemo(
+    () => (selectedBatch === 'all' ? null : batches.find((b) => b.id === selectedBatch) ?? null),
+    [batches, selectedBatch]
+  );
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return products.filter((item) => {
       if (onlyAvailable && item.sale_status !== 'available') return false;
       if (selectedCategory !== 'all' && item.category_slug !== selectedCategory) return false;
+      if (activeBatch && !activeBatch.itemIds.has(item.id)) return false;
       if (!q) return true;
       return (
         (item.title ?? '').toLowerCase().includes(q) ||
         (item.brand ?? '').toLowerCase().includes(q)
       );
     });
-  }, [products, query, selectedCategory, onlyAvailable]);
+  }, [products, query, selectedCategory, activeBatch, onlyAvailable]);
 
   const themeStyle =
     seller.is_pro && seller.accent_color
@@ -204,6 +219,43 @@ export function StorefrontGallery({
                     {categoryNames[slug] ?? slug}
                   </button>
                 ))}
+              </div>
+            )}
+
+            {batches.length > 0 && (
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                <span className="inline-flex shrink-0 items-center gap-1 pr-1 text-[11px] font-medium text-[var(--text-muted)]">
+                  <Layers className="h-3.5 w-3.5" />
+                  Lô hàng
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedBatch('all')}
+                  className={`shrink-0 rounded-full px-3 py-1 text-[12px] font-semibold transition-colors ${
+                    !activeBatch
+                      ? 'bg-white text-black'
+                      : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-white'
+                  }`}
+                >
+                  Tất cả lô
+                </button>
+                {batches.map((batch) => {
+                  const active = activeBatch?.id === batch.id;
+                  return (
+                    <button
+                      key={batch.id}
+                      type="button"
+                      onClick={() => setSelectedBatch(batch.id)}
+                      className={`shrink-0 rounded-full px-3 py-1 text-[12px] font-semibold transition-colors ${
+                        active
+                          ? 'bg-white text-black'
+                          : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-white'
+                      }`}
+                    >
+                      {batch.label} ({batch.count})
+                    </button>
+                  );
+                })}
               </div>
             )}
           </header>
