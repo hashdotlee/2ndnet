@@ -40,6 +40,7 @@ export function BatchPriceBalancerSettingsSection({
   const [selectedBatchIds, setSelectedBatchIds] = useState<string[]>([]);
   const [costInput, setCostInput] = useState('');
   const [marginPercent, setMarginPercent] = useState<number>(35);
+  const [lossLeaderIds, setLossLeaderIds] = useState<string[]>([]);
   const [overrides, setOverrides] = useState<Record<string, number>>({});
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -70,9 +71,11 @@ export function BatchPriceBalancerSettingsSection({
 
   const batchCostVnd = useMemo(() => parseDigits(costInput), [costInput]);
 
+  const lossLeaderSet = useMemo(() => new Set(lossLeaderIds), [lossLeaderIds]);
+
   const baseBalance = useMemo(
-    () => calculateBatchPriceBalance(selectedItems, batchCostVnd, marginPercent),
-    [selectedItems, batchCostVnd, marginPercent]
+    () => calculateBatchPriceBalance(selectedItems, batchCostVnd, marginPercent, lossLeaderSet),
+    [selectedItems, batchCostVnd, marginPercent, lossLeaderSet]
   );
 
   const effectiveItems = useMemo(() => {
@@ -365,48 +368,92 @@ export function BatchPriceBalancerSettingsSection({
 
               {/* Itemized preview */}
               <div className="max-h-60 space-y-1.5 overflow-y-auto pr-0.5">
-                {effectiveItems.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex items-center justify-between gap-2 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[12px] font-semibold text-white">{item.title}</p>
-                      <p className="text-[11px] text-[var(--text-muted)]">
-                        TT: ~{formatVnd(item.marketPriceVnd)}{' '}
-                        {item.discountVsMarketPercent >= 0 ? (
-                          <span className="font-semibold text-sky-400">
-                            (-{item.discountVsMarketPercent}%)
+                {effectiveItems.map((item) => {
+                  const confidenceDot =
+                    item.confidence === 'high'
+                      ? 'bg-emerald-400'
+                      : item.confidence === 'medium'
+                        ? 'bg-amber-400'
+                        : 'bg-zinc-500';
+                  return (
+                    <div
+                      key={item.id}
+                      className="flex items-center justify-between gap-2 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            title={
+                              item.confidence === 'high'
+                                ? 'Giá thị trường độ tin cậy cao'
+                                : item.confidence === 'medium'
+                                  ? 'Giá thị trường tham khảo'
+                                  : 'Chưa có giá thị trường — ước lượng'
+                            }
+                            className={`h-2 w-2 shrink-0 rounded-full ${confidenceDot}`}
+                          />
+                          <p className="truncate text-[12px] font-semibold text-white">
+                            {item.title}
+                          </p>
+                        </div>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+                          <span>
+                            TT: ~{formatVnd(item.marketPriceVnd)}{' '}
+                            {item.discountVsMarketPercent >= 0 ? (
+                              <span className="font-semibold text-sky-400">
+                                (-{item.discountVsMarketPercent}%)
+                              </span>
+                            ) : (
+                              <span className="font-semibold text-amber-400">
+                                (+{Math.abs(item.discountVsMarketPercent)}%)
+                              </span>
+                            )}
                           </span>
-                        ) : (
-                          <span className="font-semibold text-amber-400">
-                            (+{Math.abs(item.discountVsMarketPercent)}%)
-                          </span>
-                        )}
-                      </p>
+                          {effectiveItems.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOverrides({});
+                                setLossLeaderIds((prev) =>
+                                  prev.includes(item.id)
+                                    ? prev.filter((id) => id !== item.id)
+                                    : [...prev, item.id]
+                                );
+                              }}
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                                item.isLossLeader
+                                  ? 'bg-amber-400/20 text-amber-300'
+                                  : 'bg-white/5 text-[var(--text-muted)] hover:text-white'
+                              }`}
+                            >
+                              {item.isLossLeader ? '★ Món mồi' : '+ Món mồi'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <div className="relative w-[104px] shrink-0">
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          aria-label={`Giá bán mới cho ${item.title}`}
+                          value={
+                            item.suggestedPriceVnd > 0
+                              ? item.suggestedPriceVnd.toLocaleString('vi-VN')
+                              : ''
+                          }
+                          onChange={(e) => {
+                            const next = parseDigits(e.target.value);
+                            setOverrides((prev) => ({ ...prev, [item.id]: next }));
+                          }}
+                          className="h-8 w-full rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] pr-5 pl-2 text-right text-[12px] font-bold text-white focus:border-white/35 focus:outline-none"
+                        />
+                        <span className="pointer-events-none absolute top-1/2 right-1.5 -translate-y-1/2 text-[10px] text-[var(--text-muted)]">
+                          đ
+                        </span>
+                      </div>
                     </div>
-                    <div className="relative w-[104px] shrink-0">
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        aria-label={`Giá bán mới cho ${item.title}`}
-                        value={
-                          item.suggestedPriceVnd > 0
-                            ? item.suggestedPriceVnd.toLocaleString('vi-VN')
-                            : ''
-                        }
-                        onChange={(e) => {
-                          const next = parseDigits(e.target.value);
-                          setOverrides((prev) => ({ ...prev, [item.id]: next }));
-                        }}
-                        className="h-8 w-full rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] pr-5 pl-2 text-right text-[12px] font-bold text-white focus:border-white/35 focus:outline-none"
-                      />
-                      <span className="pointer-events-none absolute top-1/2 right-1.5 -translate-y-1/2 text-[10px] text-[var(--text-muted)]">
-                        đ
-                      </span>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               {feedback && (

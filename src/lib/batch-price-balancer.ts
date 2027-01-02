@@ -18,6 +18,8 @@ export interface BalancedItemResult {
   profitVnd: number;
   discountVsMarketPercent: number;
   hasMarketReference: boolean;
+  confidence: 'high' | 'medium' | 'low';
+  isLossLeader: boolean;
 }
 
 export interface BatchBalanceSummary {
@@ -72,7 +74,8 @@ function estimateRawMarketPrice(item: BalanceableItem): number | null {
 export function calculateBatchPriceBalance(
   items: BalanceableItem[],
   batchCostVnd: number,
-  desiredMarginPercent: number
+  desiredMarginPercent: number,
+  lossLeaderIds?: Set<string>
 ): BatchBalanceSummary {
   const safeCost = Math.max(0, Math.round(batchCostVnd));
   const safeMargin = Math.max(0, Math.min(500, Math.round(desiredMarginPercent)));
@@ -102,12 +105,22 @@ export function calculateBatchPriceBalance(
 
   const resolvedItems = items.map((item, idx) => {
     const raw = rawPrices[idx] ?? null;
+    const hasMin = Boolean(item.suggested_price_min && item.suggested_price_min > 0);
+    const hasMax = Boolean(item.suggested_price_max && item.suggested_price_max > 0);
+    const confidence: 'high' | 'medium' | 'low' =
+      hasMin && hasMax ? 'high' : hasMin || hasMax ? 'medium' : 'low';
+
     if (raw !== null && raw > 0) {
-      return { item, marketPriceVnd: raw, hasRef: true };
+      return { item, marketPriceVnd: raw, hasRef: true, confidence };
     }
     const cond = item.condition_percent ?? 85;
     const condFactor = Math.max(0.6, Math.min(1.15, cond / 85));
-    return { item, marketPriceVnd: roundNiceVnd(fallbackBase * condFactor), hasRef: false };
+    return {
+      item,
+      marketPriceVnd: roundNiceVnd(fallbackBase * condFactor),
+      hasRef: false,
+      confidence: 'low' as const,
+    };
   });
 
   const totalMarketValueVnd = resolvedItems.reduce((acc, r) => acc + r.marketPriceVnd, 0);
@@ -118,29 +131,66 @@ export function calculateBatchPriceBalance(
       ? Math.round(safeCost * (1 + safeMargin / 100))
       : Math.round(totalMarketValueVnd * 0.8);
 
-  const results: BalancedItemResult[] = resolvedItems.map(({ item, marketPriceVnd, hasRef }) => {
-    const weight =
-      totalMarketValueVnd > 0 ? marketPriceVnd / totalMarketValueVnd : 1 / items.length;
-    const allocatedCostVnd = Math.round(safeCost * weight);
-    const suggestedPriceVnd = roundNiceVnd(targetRevenue * weight);
-    const profitVnd = suggestedPriceVnd - allocatedCostVnd;
-    const discountVsMarketPercent =
-      marketPriceVnd > 0
-        ? Math.round(((marketPriceVnd - suggestedPriceVnd) / marketPriceVnd) * 100)
-        : 0;
+  // Loss leader items ("món mồi") are priced aggressively (~70% market or at cost) to pull traffic,
+  // and the remaining target revenue is automatically carried by the other items in the batch.
+  const activeLossLeaders = lossLeaderIds ?? new Set<string>();
+  const lossLeaderPrices = new Map<string, number>();
+  let lossLeaderRevenueTotal = 0;
+  let regularMarketTotal = 0;
 
-    return {
-      id: item.id,
-      title: item.title?.trim() || 'Sản phẩm chưa đặt tên',
-      marketPriceVnd,
-      currentPriceVnd: item.listed_price ?? 0,
-      suggestedPriceVnd,
-      allocatedCostVnd,
-      profitVnd,
-      discountVsMarketPercent,
-      hasMarketReference: hasRef,
-    };
-  });
+  for (const entry of resolvedItems) {
+    const weight =
+      totalMarketValueVnd > 0 ? entry.marketPriceVnd / totalMarketValueVnd : 1 / items.length;
+    const allocatedCost = Math.round(safeCost * weight);
+    if (activeLossLeaders.has(entry.item.id) && activeLossLeaders.size < resolvedItems.length) {
+      const aggressivePrice = roundNiceVnd(
+        safeCost > 0
+          ? Math.min(entry.marketPriceVnd * 0.72, Math.max(allocatedCost, entry.marketPriceVnd * 0.65))
+          : entry.marketPriceVnd * 0.68
+      );
+      lossLeaderPrices.set(entry.item.id, aggressivePrice);
+      lossLeaderRevenueTotal += aggressivePrice;
+    } else {
+      regularMarketTotal += entry.marketPriceVnd;
+    }
+  }
+
+  const remainingTargetRevenue = Math.max(0, targetRevenue - lossLeaderRevenueTotal);
+
+  const results: BalancedItemResult[] = resolvedItems.map(
+    ({ item, marketPriceVnd, hasRef, confidence }) => {
+      const weight =
+        totalMarketValueVnd > 0 ? marketPriceVnd / totalMarketValueVnd : 1 / items.length;
+      const allocatedCostVnd = Math.round(safeCost * weight);
+      const isLossLeader = lossLeaderPrices.has(item.id);
+      const suggestedPriceVnd = isLossLeader
+        ? (lossLeaderPrices.get(item.id) ?? 0)
+        : roundNiceVnd(
+            regularMarketTotal > 0
+              ? remainingTargetRevenue * (marketPriceVnd / regularMarketTotal)
+              : remainingTargetRevenue / Math.max(1, resolvedItems.length - lossLeaderPrices.size)
+          );
+      const profitVnd = suggestedPriceVnd - allocatedCostVnd;
+      const discountVsMarketPercent =
+        marketPriceVnd > 0
+          ? Math.round(((marketPriceVnd - suggestedPriceVnd) / marketPriceVnd) * 100)
+          : 0;
+
+      return {
+        id: item.id,
+        title: item.title?.trim() || 'Sản phẩm chưa đặt tên',
+        marketPriceVnd,
+        currentPriceVnd: item.listed_price ?? 0,
+        suggestedPriceVnd,
+        allocatedCostVnd,
+        profitVnd,
+        discountVsMarketPercent,
+        hasMarketReference: hasRef,
+        confidence,
+        isLossLeader,
+      };
+    }
+  );
 
   const totalSuggestedRevenueVnd = results.reduce((acc, r) => acc + r.suggestedPriceVnd, 0);
   const totalProfitVnd = totalSuggestedRevenueVnd - safeCost;

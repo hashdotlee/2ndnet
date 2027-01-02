@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { invalidateSellerStorefrontCache, SCHEMA_UPSTASH_KEY } from '@/lib/cache-tags';
 import { deletePublicObjects } from '@/lib/storage';
+import { recordMarketPricePoint } from '@/lib/market-price-engine';
 import { upstashDel, upstashGetJson, upstashSetJson } from '@/lib/upstash';
 import type { CategorySchema } from '@/schemas/category.schema';
 import { saleStatusSchema } from '@/schemas/product.schema';
@@ -141,10 +142,48 @@ export async function PATCH(
     );
   }
 
-  await Promise.all([
+  const tasks: Array<Promise<unknown>> = [
     upstashDel(getProductDetailCacheKey(user.id, id)),
     invalidateSellerStorefrontCache(supabase, user.id),
-  ]);
+  ];
+
+  // Record anonymous sold price observation for self-calibrating market price DB
+  if (parsed.data.sale_status === 'sold') {
+    const row = data as {
+      category_slug?: string | null;
+      brand?: string | null;
+      title?: string | null;
+      condition_percent?: number | null;
+      listed_price?: number | null;
+      sold_price?: number | null;
+      created_at?: string | null;
+      sold_at?: string | null;
+    };
+    const soldPrice = row.sold_price ?? row.listed_price ?? null;
+    let daysToSell: number | null = null;
+    if (row.created_at && row.sold_at) {
+      const diffMs = Date.parse(row.sold_at) - Date.parse(row.created_at);
+      if (!Number.isNaN(diffMs) && diffMs >= 0) {
+        daysToSell = Math.round(diffMs / (24 * 60 * 60 * 1000));
+      }
+    }
+    if (soldPrice && soldPrice > 0) {
+      tasks.push(
+        recordMarketPricePoint({
+          categorySlug: row.category_slug,
+          brand: row.brand,
+          title: row.title,
+          conditionPercent: row.condition_percent,
+          listedPrice: row.listed_price,
+          soldPrice,
+          daysToSell,
+          source: 'sold_internal',
+        })
+      );
+    }
+  }
+
+  await Promise.all(tasks);
 
   return NextResponse.json({ ok: true, product: data });
 }
